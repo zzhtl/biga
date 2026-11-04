@@ -42,7 +42,7 @@ async function mockDesktop(page: Page, options: { empty?: boolean; running?: boo
             return config;
           }
           case 'delete_ai_connection': connections = connections.filter(c => c.id !== args.id); return;
-          case 'check_ai_connection': return 'CLI 与连接检查通过；未消耗模型额度，认证在生成报告时验证';
+          case 'check_ai_connection': return args.config.provider === 'openai' ? 'OpenAI API 连接与模型检查通过；未生成报告' : 'CLI 与连接检查通过；未消耗模型额度，认证在生成报告时验证';
           case 'list_ai_predictions': return jobs.filter(j => !args.symbol || args.symbol === j.symbol).map(j => ({ ...j, report_json: null }));
           case 'start_ai_prediction': {
             const job = { id: `job-${jobs.length}`, symbol: args.request.symbol, connection_id: 'local', status: 'running', stage: 'AI 分析中', created_at: '2026-07-17T10:00:00Z', error: null, requests: 0, cache_hits: 3, report_json: null };
@@ -100,6 +100,27 @@ test('report, charts and history agree without duplicate generation', async ({ p
   await page.setViewportSize({ width: 600, height: 900 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('API defaults to Astra xhigh and Codex profiles remain selectable', async ({ page }) => {
+  await mockDesktop(page, { empty: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: '添加 AI 连接' }).click();
+  await expect(page.getByLabel('AI 提供方')).toHaveValue('openai');
+  await expect(page.getByLabel('模型（可选）')).toHaveValue('gpt-6-astra');
+  await expect(page.getByLabel('推理强度')).toHaveValue('xhigh');
+  await expect(page.getByLabel('可执行文件')).toHaveCount(0);
+  await page.getByLabel('连接名称').fill('默认 API');
+  await page.getByRole('button', { name: '保存连接' }).click();
+  await page.getByRole('button', { name: '检查连接' }).click();
+  await expect(page.getByText('OpenAI API 连接与模型检查通过', { exact: false })).toBeVisible();
+  await page.getByLabel('AI 提供方').selectOption('codex');
+  await page.getByLabel('Codex profile（可选）').fill('research');
+  await page.getByRole('button', { name: '保存连接' }).click();
+  const saved = await page.evaluate(() => (window as any).__aiTest.calls.filter((c: any) => c.command === 'save_ai_connection').map((c: any) => c.args.config));
+  expect(saved[0]).toMatchObject({ provider: 'openai', transport: 'api', model: 'gpt-6-astra', reasoning_effort: 'xhigh' });
+  expect(saved[1]).toMatchObject({ provider: 'codex', transport: 'local', profile: 'research', reasoning_effort: 'xhigh' });
+  expect(saved.some((c: any) => 'api_key' in c)).toBe(false);
 });
 
 test('cancel and late results cannot replace another stock', async ({ page }) => {

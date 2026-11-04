@@ -4,11 +4,11 @@ use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Provider { Claude, Codex }
+pub enum Provider { Openai, Claude, Codex }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Transport { Local, Ssh }
+pub enum Transport { Api, Local, Ssh }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiConnectionConfig {
@@ -22,13 +22,25 @@ pub struct AiConnectionConfig {
     pub user: Option<String>,
     pub port: Option<u16>,
     pub identity_file: Option<String>,
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
 }
 
 impl AiConnectionConfig {
     pub fn validate(&self) -> Result<(), String> {
         if self.name.trim().is_empty() || self.name.len() > 100 { return Err("连接名称不能为空且不能超过 100 字节".into()); }
-        if self.executable.is_empty() || self.executable.starts_with('-') || self.executable.contains(['\0', '\n', '\r']) { return Err("CLI 路径无效".into()); }
         if self.model.as_ref().is_some_and(|v| v.len() > 200 || v.contains(['\0', '\n', '\r'])) { return Err("模型名称无效".into()); }
+        if self.profile.as_ref().is_some_and(|v| v.len() > 100 || !v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))) { return Err("Codex profile 名称无效".into()); }
+        if self.reasoning_effort.as_ref().is_some_and(|v| !["low","medium","high","xhigh","max"].contains(&v.as_str())) { return Err("推理强度无效".into()); }
+        if self.provider == Provider::Openai {
+            if self.transport != Transport::Api { return Err("OpenAI API 连接必须使用 API 方式".into()); }
+            if self.executable.starts_with('-') || self.executable.contains(['\0','\n','\r']) { return Err("备用 Codex 路径无效".into()); }
+            return Ok(());
+        }
+        if self.transport == Transport::Api { return Err("CLI 提供方不能使用 API 传输方式".into()); }
+        if self.executable.is_empty() || self.executable.starts_with('-') || self.executable.contains(['\0', '\n', '\r']) { return Err("CLI 路径无效".into()); }
         if self.transport == Transport::Ssh {
             let host = self.host.as_deref().unwrap_or("");
             if host.is_empty() || host.starts_with('-') || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-:[]".contains(&b)) { return Err("SSH 主机或别名无效".into()); }
@@ -39,6 +51,16 @@ impl AiConnectionConfig {
             if self.identity_file.as_ref().is_some_and(|v| v.contains(['\0', '\n', '\r'])) { return Err("SSH 密钥路径无效".into()); }
         }
         Ok(())
+    }
+
+    pub fn model_label(&self) -> String {
+        self.model.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
+            if self.provider == Provider::Openai { super::openai::DEFAULT_MODEL.into() } else { "CLI 默认模型（未报告型号）".into() }
+        })
+    }
+
+    pub fn default_api() -> Self {
+        Self {id:"openai-default".into(),name:"OpenAI API".into(),provider:Provider::Openai,transport:Transport::Api,executable:String::new(),model:Some(super::openai::DEFAULT_MODEL.into()),host:None,user:None,port:None,identity_file:None,profile:None,reasoning_effort:Some(super::openai::DEFAULT_EFFORT.into())}
     }
 }
 
