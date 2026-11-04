@@ -38,6 +38,7 @@
 pub mod entry;
 pub mod exit;
 pub mod facts;
+pub mod overnight;
 pub mod replay;
 pub mod rules;
 pub mod sizing;

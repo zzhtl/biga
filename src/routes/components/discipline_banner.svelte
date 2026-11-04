@@ -24,6 +24,7 @@
     let sellFee = $state("");
     let submitting = $state(false);
     let localError = $state("");
+    const overnightPositions = $derived(discipline.board?.positions.filter(p => p.overnight_exit) ?? []);
 
     const events = $derived(
         discipline.pending.filter(
@@ -107,8 +108,20 @@
 
     onMount(() => {
         if (!discipline.board) void refreshDiscipline(true);
+        const timer = setInterval(() => { if (!discipline.loading) void refreshDiscipline(true); }, 30000);
+        return () => clearInterval(timer);
     });
 </script>
+
+{#if overnightPositions.length}
+    <section class="banner" aria-label="尾买早卖固定退出纪律">
+        <header class="banner-head"><AlertTriangle size={18} aria-hidden="true" /><strong>固定早盘退出 · 不因盈亏延期</strong></header>
+        {#each overnightPositions as position (position.id)}
+            <article class="row"><strong>{position.name} {position.symbol} · {position.overnight_exit?.status === 'overdue' ? '超时持仓' : position.overnight_exit?.status === 'exit_urgent' ? '立即退出 · 10:00硬截止' : position.overnight_exit?.status === 'exit_now' ? '现在执行退出' : '退出时间已固定'}</strong><p>{position.overnight_exit?.deadline} · {position.overnight_exit?.message}</p></article>
+        {/each}
+        <p class="hint">提醒持续到实际持仓录入平仓；点击“不执行”或修改盈利预期不会取消此时限。应用运行期间每 30 秒检查，不代表已自动委托卖出。</p>
+    </section>
+{/if}
 
 {#if events.length > 0}
     <section class="banner" aria-label="待处理的交易纪律">
