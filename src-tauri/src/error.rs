@@ -2,6 +2,12 @@
 pub enum AppError {
     #[error("行情接口限流，请在 {0} 秒后重试")]
     MarketRateLimited(u64),
+    #[error("zhituapi 当日额度已耗尽（HTTP 401）")]
+    ZhituQuotaExhausted,
+    #[error("zhituapi 证书无效（HTTP 402）")]
+    ZhituCredentialInvalid,
+    #[error("zhituapi 本轮后续请求已中止：{0}")]
+    ZhituStopped(String),
     #[error("Database error: {0}")]
     SqlxError(#[from] sqlx::Error),
 

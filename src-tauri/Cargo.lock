@@ -371,6 +371,7 @@ dependencies = [
  "chrono",
  "csv",
  "dirs",
+ "encoding_rs",
  "keyring",
  "ndarray",
  "rand 0.8.5",
