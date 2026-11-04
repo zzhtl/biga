@@ -77,6 +77,7 @@ pub struct PositionView {
     pub verdict: Option<ExitVerdict>,
     /// 数据不足时的说明，此时 verdict 为 None
     pub unavailable_reason: Option<String>,
+    pub overnight_exit: crate::discipline::overnight::OvernightExit,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +86,7 @@ pub struct DisciplineBoard {
     pub positions: Vec<PositionView>,
     /// 待处理裁决，前端置顶红色横幅用
     pub pending_events: Vec<DisciplineEvent>,
+    pub overnight_clock: crate::discipline::overnight::OvernightClock,
     pub disclaimer: String,
 }
 
@@ -360,6 +362,7 @@ pub async fn save_discipline_account(
 // =============================================================================
 
 pub(crate) async fn scan_discipline_board(pool: &SqlitePool) -> Result<DisciplineBoard, AppError> {
+    let now = chrono::Utc::now();
     let rules = load_rules(pool).await?;
     let positions = repository::list_positions(Some("open"), pool).await?;
     let mut views = Vec::with_capacity(positions.len());
@@ -378,6 +381,7 @@ pub(crate) async fn scan_discipline_board(pool: &SqlitePool) -> Result<Disciplin
 
         let Some(facts) = facts else {
             views.push(PositionView {
+                overnight_exit: crate::discipline::overnight::exit(open_date, now),
                 position,
                 name,
                 last_close,
@@ -402,6 +406,7 @@ pub(crate) async fn scan_discipline_board(pool: &SqlitePool) -> Result<Disciplin
         persist_verdict_events(&verdict, pool).await?;
 
         views.push(PositionView {
+            overnight_exit: crate::discipline::overnight::exit(open_date, now),
             position,
             name,
             last_close,
@@ -422,6 +427,7 @@ pub(crate) async fn scan_discipline_board(pool: &SqlitePool) -> Result<Disciplin
     });
 
     Ok(DisciplineBoard {
+        overnight_clock: crate::discipline::overnight::clock(now),
         account: discipline_account_view(pool).await?,
         positions: views,
         pending_events: repository::list_discipline_events(Some("pending"), pool).await?,
@@ -487,7 +493,19 @@ pub async fn check_buy_discipline(
     risk_level: Option<RiskLevel>,
     pool: State<'_, SqlitePool>,
 ) -> Result<EntryVerdict, AppError> {
-    check_buy_inner(&symbol, buy_price, stop_price, target_price, quantity, risk_level, &pool).await
+    let mut verdict = check_buy_inner(&symbol, buy_price, stop_price, target_price, quantity, risk_level, &pool).await?;
+    let now = chrono::Utc::now();
+    let positions = repository::list_positions(Some("open"), &pool).await?;
+    let unexited = positions.iter().any(|p| NaiveDate::parse_from_str(&p.open_date, "%Y-%m-%d").map(|date| {
+        let status = crate::discipline::overnight::exit(date, now).status;
+        status == "exit_now" || status == "exit_urgent" || status == "overdue"
+    }).unwrap_or(true));
+    verdict.items.extend(crate::discipline::overnight::entry_blocks(now, unexited, !positions.is_empty()));
+    verdict.allowed = !verdict.items.iter().any(|i| i.action == DisciplineAction::Blocked);
+    verdict.level = crate::discipline::types::finalize(&mut verdict.items);
+    verdict.level_label = verdict.level.label().into();
+    verdict.disclaimer.push_str(" 时间检查针对当前买入计划；补录真实成交是记账，不等于批准当前买入。月内账户回撤须另行核实。");
+    Ok(verdict)
 }
 
 // =============================================================================

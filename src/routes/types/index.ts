@@ -629,6 +629,7 @@ export interface AccountView {
 
 /** 后端 PositionView 用 serde(flatten) 把 Position 各列摊平在顶层 */
 export interface PositionRow {
+  overnight_exit?: { exit_date: string; deadline: string; status: 't1_locked' | 'scheduled' | 'exit_now' | 'exit_urgent' | 'overdue'; message: string };
   id: string;
   symbol: string;
   status: 'open' | 'closed';
@@ -671,6 +672,7 @@ export interface DisciplineEvent {
 }
 
 export interface DisciplineBoard {
+  overnight_clock?: { date: string; checked_at: string; entry_window_open: boolean; entry_message: string };
   account: AccountView;
   positions: PositionRow[];
   pending_events: DisciplineEvent[];
