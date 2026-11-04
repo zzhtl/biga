@@ -15,6 +15,7 @@ pub struct AiState { pub running: Mutex<HashMap<String, watch::Sender<bool>>> }
 
 pub async fn connections(pool: &DbPool) -> Result<Vec<AiConnectionConfig>, String> {
     let rows: Vec<String> = sqlx::query_scalar("SELECT config_json FROM ai_connections ORDER BY id").fetch_all(pool).await.map_err(|e| e.to_string())?;
+    if rows.is_empty() { return Ok(vec![save_connection(pool,AiConnectionConfig::default_api()).await?]); }
     rows.iter().map(|s| serde_json::from_str(s).map_err(|e| format!("AI 配置损坏：{e}"))).collect()
 }
 
@@ -181,7 +182,7 @@ pub async fn run_prediction(pool: &DbPool, id: &str, config: &AiConnectionConfig
                 report.validate(request.days, &available)?;
                 let mut date = NaiveDate::parse_from_str(&data.as_of, "%Y-%m-%d").map_err(|_| "数据日期无效")?;
                 let dates = (0..request.days).map(|_| { date = get_next_trading_day(date); date.to_string() }).collect();
-                return Ok(AiPredictionReport { connection_name: config.name.clone(), provider: config.provider.clone(), model: config.model.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| "CLI 默认模型（未报告型号）".into()), generated_at: Utc::now().to_rfc3339(), snapshot: data, assessment: report, dates, usage });
+                return Ok(AiPredictionReport { connection_name: config.name.clone(), provider: super::process::effective_provider(config, &usage), model: config.model_label(), generated_at: Utc::now().to_rfc3339(), snapshot: data, assessment: report, dates, usage });
             }
             "query" if round < 2 && envelope.report.is_none() && !envelope.queries.is_empty() && envelope.queries.len() <= 4 => {
                 let mut history_days = data.bars.len().max(250);

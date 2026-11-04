@@ -39,7 +39,7 @@ impl MarketSource for Source {
 }
 
 fn config() -> AiConnectionConfig {
-    AiConnectionConfig { id:"test".into(), name:"测试 AI".into(), provider:Provider::Codex, transport:Transport::Local, executable:"codex".into(), model:Some("test-model".into()), host:None, user:None, port:None, identity_file:None }
+    AiConnectionConfig { id:"test".into(), name:"测试 AI".into(), provider:Provider::Codex, transport:Transport::Local, executable:"codex".into(), model:Some("test-model".into()), host:None, user:None, port:None, identity_file:None, profile:None,reasoning_effort:None }
 }
 fn assessment() -> Assessment {
     Assessment { summary:"基于日线呈现缓慢上升的基准情景".into(), direction:"up".into(), factors:vec![Evidence {text:"价格上升".into(), sources:vec!["history".into()]}], bullish:"放量上涨".into(), base:"缓慢上涨".into(), bearish:"跌破支撑".into(), risks:vec!["波动放大".into()], invalidation:vec!["跌破近期低点".into()], forecast:(1..=5).map(|day| ForecastPoint { day, lower:20.0, expected:22.0 + day as f64, upper:30.0 }).collect() }

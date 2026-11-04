@@ -6,7 +6,7 @@
     import { listAiConnections, startAiPrediction, cancelAiPrediction, getAiPrediction, listAiPredictions } from '../services/ai';
     import { errorMessage, invokeCommand } from '../services/core';
     import { getStockInfos } from '../services/stock';
-    import { acceptAiJob, canonicalAiSymbol, isActiveJob, reportText, sourceLabels, type AiConnectionConfig, type AiJob, type AiReport } from '../types/ai';
+    import { acceptAiJob, canonicalAiSymbol, isActiveJob, reportText, sourceLabels, usageSummary, usedQuotaFallback, type AiConnectionConfig, type AiJob, type AiReport } from '../types/ai';
     import type { NavTarget, StockInfo } from '../types';
 
     let { navSymbol = null, onNavigate }: { navSymbol?: string | null; onNavigate: (target: NavTarget) => void } = $props();
@@ -148,7 +148,7 @@
 
 <div class="ai-page">
     <header class="page-header">
-        <div><div class="eyebrow"><BrainCircuit size={15} /> AI RESEARCH</div><h1>AI 股票预测</h1><p>让 Claude / Codex 基于真实行情，形成有依据的走势分析。</p></div>
+        <div><div class="eyebrow"><BrainCircuit size={15} /> AI RESEARCH</div><h1>AI 股票预测</h1><p>使用 OpenAI API、Codex 或 Claude，基于真实行情形成有依据的走势分析。</p></div>
         <button class="settings" onclick={() => onNavigate({ view: 'settings' })}><Settings size={16} />配置 AI</button>
     </header>
 
@@ -168,12 +168,13 @@
         </div>
     </section>
 
-    {#if ready && !connections.length}<div class="empty"><BrainCircuit size={32} /><h2>连接你的 AI，开始第一份分析</h2><p>在设置中添加本机或 SSH 服务器上的 Claude / Codex。查看页面不会消耗额度。</p><button class="primary" onclick={() => onNavigate({ view: 'settings' })}>添加 AI 连接</button></div>{/if}
+    {#if ready && !connections.length}<div class="empty"><BrainCircuit size={32} /><h2>连接你的 AI，开始第一份分析</h2><p>在设置中添加 OpenAI API，或本机/SSH 上的 Codex、Claude。查看页面不会消耗生成额度。</p><button class="primary" onclick={() => onNavigate({ view: 'settings' })}>添加 AI 连接</button></div>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if notice}<p class="notice" role="status">{notice}</p>{/if}
     {#if job}<div class="progress" role="status"><span class:pulse={active}>{job.stage}</span><span>行情请求 {job.requests} / 3 · 缓存命中 {job.cache_hits}</span></div>{/if}
 
     {#if report}
+        {#if usedQuotaFallback(report.usage)}<p class="message">OpenAI API 额度耗尽，本次已自动使用 Codex，保持原模型和推理强度。</p>{/if}
         <section class="report">
             <div class="report-heading"><div><h2>{company} <span>{report.snapshot.symbol}</span></h2><p>{report.connection_name} · {report.model} · {new Date(report.generated_at).toLocaleString()}</p></div><span class="direction" class:up={report.assessment.direction === 'up'} class:down={report.assessment.direction === 'down'}>{directionLabels[report.assessment.direction]}</span></div>
             <p class="summary">{reportText(report.assessment.summary)}</p>
@@ -187,7 +188,7 @@
             <section class="panel"><h2>主要风险</h2><ul>{#each report.assessment.risks as risk}<li>{reportText(risk)}</li>{/each}</ul></section>
             <section class="panel"><h2>判断失效条件</h2><ul>{#each report.assessment.invalidation as condition}<li>{reportText(condition)}</li>{/each}</ul></section>
         </div>
-        <details class="panel"><summary>逐日预测与数据来源</summary><div class="table-wrap"><table><thead><tr><th>交易日</th><th>情景下界</th><th>基准价格</th><th>情景上界</th></tr></thead><tbody>{#each report.assessment.forecast as point, i}<tr><td>{report.dates[i]}</td><td>{fmt(point.lower)}</td><td>{fmt(point.expected)}</td><td>{fmt(point.upper)}</td></tr>{/each}</tbody></table></div><ul>{#each report.snapshot.sources as source}<li>{sourceLabels[source.resource]}：{source.fetched_at ? new Date(source.fetched_at * 1000).toLocaleString() : '未取得查询时间'} · {source.stale ? '过期或不可用' : '缓存有效'}</li>{/each}</ul><p class="muted">AI 请求用量（CLI 实际返回）：{JSON.stringify(report.usage)}</p></details>
+        <details class="panel"><summary>逐日预测与数据来源</summary><div class="table-wrap"><table><thead><tr><th>交易日</th><th>情景下界</th><th>基准价格</th><th>情景上界</th></tr></thead><tbody>{#each report.assessment.forecast as point, i}<tr><td>{report.dates[i]}</td><td>{fmt(point.lower)}</td><td>{fmt(point.expected)}</td><td>{fmt(point.upper)}</td></tr>{/each}</tbody></table></div><ul>{#each report.snapshot.sources as source}<li>{sourceLabels[source.resource]}：{source.fetched_at ? new Date(source.fetched_at * 1000).toLocaleString() : '未取得查询时间'} · {source.stale ? '过期或不可用' : '缓存有效'}</li>{/each}</ul><p class="muted">AI 请求用量（实际返回）：{report.usage.map(usageSummary).join("；")}</p></details>
     {:else if ready && connections.length && !active && !error}
         <div class="empty"><BrainCircuit size={32} /><h2>从一只股票开始</h2><p>选择股票后生成报告，或打开已有报告。文字结论、行情依据与未来情景将在这里展示。</p></div>
     {/if}

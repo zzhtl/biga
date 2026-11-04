@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = args.into_iter().filter(|a| a != "--refresh").collect();
     if args.len() < 4 { return Err("用法：ai_smoke DB_PATH SYMBOL codex|claude CLI_PATH [SSH_ALIAS]".into()); }
     let provider = match args[2].as_str() { "claude" => Provider::Claude, "codex" => Provider::Codex, _ => return Err("仅支持 claude/codex".into()) };
-    let config = AiConnectionConfig { id: "smoke".into(), name: "真实连接验收".into(), provider, transport: if args.len() > 4 { Transport::Ssh } else { Transport::Local }, executable: args[3].clone(), model: None, host: args.get(4).cloned(), user: None, port: None, identity_file: None };
+    let config = AiConnectionConfig { id: "smoke".into(), name: "真实连接验收".into(), provider, transport: if args.len() > 4 { Transport::Ssh } else { Transport::Local }, executable: args[3].clone(), model: None, host: args.get(4).cloned(), user: None, port: None, identity_file: None, profile: None, reasoning_effort: None };
     println!("{}", check_connection(&config).await?);
     let source = SqlitePoolOptions::new().max_connections(1).connect_with(SqliteConnectOptions::new().filename(Path::new(&args[0])).read_only(true)).await?;
     let temp = tempfile::tempdir()?;
