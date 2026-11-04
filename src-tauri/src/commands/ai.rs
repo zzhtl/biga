@@ -39,3 +39,18 @@ pub async fn list_ai_predictions(symbol: Option<String>, pool: State<'_, DbPool>
     let symbol = symbol.filter(|s| !s.trim().is_empty()).map(|s| crate::services::market_data::canonical_symbol(&s).map_err(|e| e.to_string())).transpose()?;
     service::list_jobs(&pool, symbol.as_deref()).await
 }
+
+#[tauri::command]
+pub async fn get_ai_screening_pool(source: String, pool: State<'_, DbPool>) -> Result<Vec<crate::db::models::StockInfo>, String> {
+    crate::ai::screening::stock_pool(&pool, &source).await
+}
+
+#[tauri::command]
+pub async fn start_ai_screening(request: crate::ai::screening::types::ScreeningRequest, pool: State<'_, DbPool>, state: State<'_, Arc<AiState>>, app: AppHandle) -> Result<AiJob, String> {
+    crate::ai::screening::start(pool.inner().clone(), state.inner().clone(), Some(app), request).await
+}
+
+#[tauri::command]
+pub async fn list_ai_screenings(pool: State<'_, DbPool>) -> Result<Vec<AiJob>, String> {
+    crate::ai::screening::list(&pool).await
+}

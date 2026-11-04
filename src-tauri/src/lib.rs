@@ -49,6 +49,9 @@ pub fn run() {
             commands::ai::cancel_ai_prediction,
             commands::ai::get_ai_prediction,
             commands::ai::list_ai_predictions,
+            commands::ai::get_ai_screening_pool,
+            commands::ai::start_ai_screening,
+            commands::ai::list_ai_screenings,
             // 股票列表命令
             commands::stock_list::get_stock_list,
             // 股票信息命令
