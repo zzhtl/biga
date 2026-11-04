@@ -4,6 +4,7 @@
     import {
         CalendarDays,
         BrainCircuit,
+        ScanSearch,
         Clock3,
         List,
         Settings as SettingsIcon,
@@ -18,6 +19,7 @@
 
     let favoritesModule: ReturnType<typeof importFavorites> | null = null;
     let aiModule: ReturnType<typeof importAi> | null = null;
+    let screeningModule: ReturnType<typeof importScreening> | null = null;
     let predictionModule: ReturnType<typeof importPrediction> | null = null;
     let realtimeModule: ReturnType<typeof importRealtime> | null = null;
     let historicalModule: ReturnType<typeof importHistorical> | null = null;
@@ -27,6 +29,7 @@
 
     function importFavorites() { return import("./components/stock_favorites.svelte"); }
     function importAi() { return import("./components/ai_prediction.svelte"); }
+    function importScreening() { return import("./components/ai_screening.svelte"); }
     function importPrediction() { return import("./components/stock_prediction.svelte"); }
     function importRealtime() { return import("./components/stock_realtime.svelte"); }
     function importHistorical() { return import("./components/stock_historical.svelte"); }
@@ -36,6 +39,7 @@
 
     function loadFavorites() { return favoritesModule ??= importFavorites(); }
     function loadAi() { return aiModule ??= importAi(); }
+    function loadScreening() { return screeningModule ??= importScreening(); }
     function loadPrediction() { return predictionModule ??= importPrediction(); }
     function loadRealtime() { return realtimeModule ??= importRealtime(); }
     function loadHistorical() { return historicalModule ??= importHistorical(); }
@@ -62,6 +66,11 @@
             <li>
                 <button class="nav-button" class:active={activeView === "ai"} onclick={() => selectView("ai")} aria-current={activeView === "ai" ? "page" : undefined}>
                     <BrainCircuit size={18} aria-hidden="true" />AI 股票预测
+                </button>
+            </li>
+            <li>
+                <button class="nav-button" class:active={activeView === "screening"} onclick={() => selectView("screening")} aria-current={activeView === "screening" ? "page" : undefined}>
+                    <ScanSearch size={18} aria-hidden="true" />AI 选股 · 尾买早卖
                 </button>
             </li>
             <li>
@@ -109,6 +118,11 @@
             {#await loadAi() then module}
                 {@const Component = module.default}
                 <Component navSymbol={navTarget?.view === "ai" ? (navTarget.symbol ?? null) : null} onNavigate={navigate} />
+            {/await}
+        {:else if activeView === "screening"}
+            {#await loadScreening() then module}
+                {@const Component = module.default}
+                <Component onNavigate={navigate} />
             {/await}
         {:else if activeView === "favorites"}
             {#await loadFavorites() then module}

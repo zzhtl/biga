@@ -35,7 +35,7 @@ pub async fn get_job(pool: &DbPool, id: &str) -> Result<AiJob, String> {
 pub async fn list_jobs(pool: &DbPool, symbol: Option<&str>) -> Result<Vec<AiJob>, String> {
     // 历史列表不重复传输完整行情，用户打开报告时再读取正文。
     let columns = JOB_COLUMNS.replace("report_json", "NULL AS report_json");
-    sqlx::query_as(&format!("SELECT {columns} FROM ai_prediction_jobs WHERE (? IS NULL OR symbol=?) ORDER BY created_at DESC LIMIT 50"))
+    sqlx::query_as(&format!("SELECT {columns} FROM ai_prediction_jobs WHERE symbol!='@screening' AND (? IS NULL OR symbol=?) ORDER BY created_at DESC LIMIT 50"))
         .bind(symbol).bind(symbol).fetch_all(pool).await.map_err(|e| e.to_string())
 }
 
@@ -44,7 +44,7 @@ pub async fn recover_jobs(pool: &DbPool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-async fn notify(pool: &DbPool, app: Option<&AppHandle>, id: &str, stage: &str, budget: &QueryBudget) -> Result<(), String> {
+pub(crate) async fn notify(pool: &DbPool, app: Option<&AppHandle>, id: &str, stage: &str, budget: &QueryBudget) -> Result<(), String> {
     let (requests, hits) = budget.counts();
     sqlx::query("UPDATE ai_prediction_jobs SET stage=?,requests=?,cache_hits=? WHERE id=?").bind(stage).bind(requests as i64).bind(hits as i64).bind(id).execute(pool).await.map_err(|e| e.to_string())?;
     if let Some(app) = app { if let Ok(job) = get_job(pool, id).await { let _ = app.emit("ai_prediction_progress", job); } }

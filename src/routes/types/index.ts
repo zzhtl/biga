@@ -478,6 +478,7 @@ export interface PagedResponse<T> {
 
 export type View =
   | 'ai'
+  | 'screening'
   | 'favorites'
   | 'stock'
   | 'discipline'
