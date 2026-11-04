@@ -18,6 +18,13 @@ const FINANCIAL_API: &str = "https://api.zhituapi.com/hs/gs/cwzb";
 const TOKEN_VALIDATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 fn check_rate_limit(response: &reqwest::Response) -> Result<(), AppError> {
+    // zhituapi 的 401 表示日额度耗尽，402 才表示证书无效；以服务端返回为准。
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(AppError::ZhituQuotaExhausted);
+    }
+    if response.status() == reqwest::StatusCode::PAYMENT_REQUIRED {
+        return Err(AppError::ZhituCredentialInvalid);
+    }
     if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
         let retry = response.headers().get("retry-after")
             .and_then(|value| value.to_str().ok())
@@ -332,6 +339,38 @@ pub async fn validate_api_token(token: &str) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn zhitu_errors_stop_following_requests_but_success_is_not_count_limited() {
+        use crate::services::market_data::QueryBudget;
+        use std::sync::{Arc, atomic::{AtomicUsize,Ordering}};
+        // 仅将远端接口替换成本地 HTTP 服务，真实错误解析与本轮中止逻辑保持不变。
+        for status in [200,401,402,429] {
+            let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url=format!("http://{}",listener.local_addr().unwrap());
+            let count=Arc::new(AtomicUsize::new(0));let calls=count.clone();
+            let server=tokio::spawn(async move {
+                loop {
+                    let (mut connection,_)=listener.accept().await.unwrap();
+                    let mut bytes=[0;1024];connection.read(&mut bytes).await.unwrap();
+                    calls.fetch_add(1,Ordering::SeqCst);
+                    let reply=format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    connection.write_all(reply.as_bytes()).await.unwrap();
+                }
+            });
+            let budget=QueryBudget::new(1);
+            for _ in 0..3 {
+                let result=budget.zhitu_request(||async {
+                    let response=reqwest::Client::new().get(&url).send().await?;
+                    check_rate_limit(&response)
+                }).await;
+                assert_eq!(result.is_ok(),status==200);
+            }
+            server.abort();
+            assert_eq!(count.load(Ordering::SeqCst),if status==200 {3} else {1});
+            assert_eq!(budget.zhitu_failure().await.is_some(),status!=200);
+        }
+    }
 
     #[tokio::test]
     async fn rate_limit_obeys_retry_after_without_exposing_the_token() {

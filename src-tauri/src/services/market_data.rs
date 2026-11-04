@@ -22,40 +22,75 @@ pub struct QueryBudget {
     pub requests: AtomicU32,
     pub hits: AtomicU32,
     limit: u32,
+    zhitu_failure: Mutex<Option<String>>,
 }
 
 impl QueryBudget {
-    pub fn new(limit: u32) -> Self { Self { requests: AtomicU32::new(0), hits: AtomicU32::new(0), limit } }
+    pub fn new(limit: u32) -> Self { Self { requests: AtomicU32::new(0), hits: AtomicU32::new(0), limit, zhitu_failure: Mutex::new(None) } }
     pub fn reserve(&self) -> Result<(), AppError> {
-        self.requests.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < self.limit).then_some(n + 1))
+        self.requests.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < self.limit).then_some(n + 1))
             .map(|_| ()).map_err(|_| AppError::InvalidInput("本次行情请求额度已用完".into()))
     }
     pub fn counts(&self) -> (u32, u32) { (self.requests.load(Ordering::SeqCst), self.hits.load(Ordering::SeqCst)) }
+    pub async fn zhitu_failure(&self) -> Option<String> { self.zhitu_failure.lock().await.clone() }
+
+    pub(crate) async fn zhitu_request<T: Send, F: Future<Output=Result<T,AppError>> + Send>(&self, action: impl FnOnce() -> F + Send) -> Result<T, AppError> {
+        let mut stopped = self.zhitu_failure.lock().await;
+        if let Some(reason) = stopped.as_ref() { return Err(AppError::ZhituStopped(reason.clone())); }
+        // 只统计，不在本地按次数拦截 zhituapi；只有实际错误才中止本轮后续请求。
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        let result = action().await;
+        if let Err(error @ (AppError::ZhituQuotaExhausted | AppError::ZhituCredentialInvalid | AppError::MarketRateLimited(_))) = &result {
+            *stopped = Some(error.to_string());
+        }
+        result
+    }
 }
 
 pub type FetchResult<'a> = Pin<Box<dyn Future<Output = Result<Value, AppError>> + Send + 'a>>;
 
 pub trait MarketSource: Send + Sync {
     fn fetch<'a>(&'a self, resource: Resource, symbol: &'a str, budget: &'a QueryBudget) -> FetchResult<'a>;
+    fn fetch_since<'a>(&'a self, resource: Resource, symbol: &'a str, budget: &'a QueryBudget, _since: Option<NaiveDate>) -> FetchResult<'a> {
+        self.fetch(resource,symbol,budget)
+    }
 }
 
 pub struct StockApiSource;
 
 impl MarketSource for StockApiSource {
+    fn fetch_since<'a>(&'a self, resource: Resource, symbol: &'a str, budget: &'a QueryBudget, since: Option<NaiveDate>) -> FetchResult<'a> {
+        Box::pin(async move {
+            if resource == Resource::History && (budget.zhitu_failure().await.is_some() || resolve_api_token().await.is_err()) {
+                let mut value = super::public_market::history(symbol,since,budget).await?;
+                if let Some(reason) = budget.zhitu_failure().await { value["_warning"] = serde_json::json!(reason); }
+                return Ok(value);
+            }
+            let result = self.fetch(resource,symbol,budget).await;
+            if resource == Resource::History && budget.zhitu_failure().await.is_some() {
+                let mut value = super::public_market::history(symbol,since,budget).await?;
+                value["_warning"] = serde_json::json!(budget.zhitu_failure().await);
+                return Ok(value);
+            }
+            result
+        })
+    }
     fn fetch<'a>(&'a self, resource: Resource, symbol: &'a str, budget: &'a QueryBudget) -> FetchResult<'a> {
         Box::pin(async move {
+            if let Some(reason) = budget.zhitu_failure().await { return Err(AppError::ZhituStopped(reason)); }
             // 没有密钥时不计作 HTTP 请求。
             resolve_api_token().await?;
-            budget.reserve()?;
-            let value = match resource {
+            budget.zhitu_request(|| async {
+                let value = match resource {
                 Resource::History => serde_json::to_value(stock::fetch_historical_data(symbol).await?),
                 Resource::Valuation => {
                     let q = stock::fetch_stock_capital(symbol).await?;
                     Ok(serde_json::json!({"circulating_market_cap": q.circulating_market_cap, "total_market_cap": q.total_market_cap, "pe": q.pe, "pb": q.pb}))
                 }
                 Resource::Fundamentals => serde_json::to_value(stock::fetch_financial_indicators(symbol).await?),
-            };
-            value.map_err(|e| AppError::DeserializationError(e.to_string()))
+                };
+                value.map_err(|e| AppError::DeserializationError(e.to_string()))
+            }).await
         })
     }
 }
@@ -135,12 +170,18 @@ pub async fn ensure_with_source(pool: &DbPool, symbol: &str, resource: Resource,
     // 先确认缓存可写，并保留尝试记录，避免进程中断后立刻重复请求。
     sqlx::query("INSERT INTO market_query_cache(resource,symbol,retry_at) VALUES(?,?,?) ON CONFLICT(resource,symbol) DO UPDATE SET retry_at=excluded.retry_at")
         .bind(resource.name()).bind(&symbol).bind(now.saturating_add(60)).execute(pool).await?;
-    match source.fetch(resource, &symbol, budget).await {
+    let since = if resource == Resource::History {
+        repository::get_recent_historical_data(&symbol,1,pool).await?.last().map(|b| {
+            if b.date >= shanghai(now).date_naive() { b.date } else { b.date + chrono::Duration::days(1) }
+        })
+    } else { None };
+    match source.fetch_since(resource, &symbol, budget, since).await {
         Ok(value) => {
+            let warning = value.get("_warning").and_then(Value::as_str).map(str::to_owned);
             persist_value(pool, &symbol, resource, value).await?;
             sqlx::query("INSERT INTO market_query_cache(resource,symbol,expires_at,fetched_at,retry_at,error) VALUES(?,?,?,?,0,NULL) ON CONFLICT(resource,symbol) DO UPDATE SET expires_at=excluded.expires_at,fetched_at=excluded.fetched_at,retry_at=0,error=NULL")
                 .bind(resource.name()).bind(&symbol).bind(expiry(resource, now)).bind(now).execute(pool).await?;
-            Ok(DataReceipt { resource, fetched_at: now, stale: false, warning: None })
+            Ok(DataReceipt { resource, fetched_at: now, stale: false, warning })
         }
         Err(error) => {
             let delay = match &error { AppError::MarketRateLimited(seconds) => (*seconds).max(60).min(i64::MAX as u64) as i64, _ => 60 };
@@ -163,8 +204,22 @@ async fn existing_timestamp(pool: &DbPool, symbol: &str, resource: Resource) -> 
     Ok(sqlx::query_scalar::<_, Option<i64>>(sql).bind(symbol).fetch_one(pool).await?)
 }
 
-async fn persist_value(pool: &DbPool, symbol: &str, resource: Resource, value: Value) -> Result<(), AppError> {
+async fn persist_value(pool: &DbPool, symbol: &str, resource: Resource, mut value: Value) -> Result<(), AppError> {
     let decode = |e: serde_json::Error| AppError::DeserializationError(e.to_string());
+    let public = value.get("_raw").is_some();
+    if public {
+        use sha2::{Digest,Sha256};
+        for raw in std::iter::once(&value["_raw"]).chain(value["_extra_raw"].as_array().into_iter().flatten()) {
+            let body = raw["body"].as_str().ok_or_else(||AppError::InvalidInput("缺少原始行情响应".into()))?;
+            let hash = format!("{:x}",Sha256::digest(body.as_bytes()));
+            sqlx::query("INSERT OR IGNORE INTO market_raw_responses(id,provider,resource,symbol,url,raw_json,fetched_at) VALUES(?,?,?,?,?,?,?)")
+                .bind(hash).bind(raw["provider"].as_str().unwrap_or("unknown")).bind(resource.name()).bind(symbol).bind(raw["url"].as_str().unwrap_or("")).bind(body).bind(raw["fetched_at"].as_i64().unwrap_or(0)).execute(pool).await?;
+        }
+        if let Some(name) = value["stock_name"].as_str().filter(|s|!s.is_empty()) {
+            repository::batch_insert_stock_info(pool,vec![StockInfo {symbol:symbol.into(),name:name.into(),exchange:if symbol.starts_with('6') {"sh".into()} else {"sz".into()}}]).await?;
+        }
+        value = value["data"].take();
+    }
     match resource {
         Resource::History => {
             let bars: Vec<HistoricalData> = serde_json::from_value(value).map_err(decode)?;
@@ -185,6 +240,6 @@ async fn persist_value(pool: &DbPool, symbol: &str, resource: Resource, value: V
             for f in &funds { repository::upsert_stock_fundamental(pool, f).await?; }
         }
     }
-    if resource != Resource::Fundamentals { repository::backfill_volume_metrics(symbol, pool).await?; }
+    if resource != Resource::Fundamentals && !public { repository::backfill_volume_metrics(symbol, pool).await?; }
     Ok(())
 }
