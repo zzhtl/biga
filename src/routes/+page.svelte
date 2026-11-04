@@ -20,6 +20,7 @@
     let favoritesModule: ReturnType<typeof importFavorites> | null = null;
     let aiModule: ReturnType<typeof importAi> | null = null;
     let screeningModule: ReturnType<typeof importScreening> | null = null;
+    let schedulerModule: ReturnType<typeof importScheduler> | null = null;
     let predictionModule: ReturnType<typeof importPrediction> | null = null;
     let realtimeModule: ReturnType<typeof importRealtime> | null = null;
     let historicalModule: ReturnType<typeof importHistorical> | null = null;
@@ -30,6 +31,7 @@
     function importFavorites() { return import("./components/stock_favorites.svelte"); }
     function importAi() { return import("./components/ai_prediction.svelte"); }
     function importScreening() { return import("./components/ai_screening.svelte"); }
+    function importScheduler() { return import("./components/scheduled_tasks.svelte"); }
     function importPrediction() { return import("./components/stock_prediction.svelte"); }
     function importRealtime() { return import("./components/stock_realtime.svelte"); }
     function importHistorical() { return import("./components/stock_historical.svelte"); }
@@ -40,6 +42,7 @@
     function loadFavorites() { return favoritesModule ??= importFavorites(); }
     function loadAi() { return aiModule ??= importAi(); }
     function loadScreening() { return screeningModule ??= importScreening(); }
+    function loadScheduler() { return schedulerModule ??= importScheduler(); }
     function loadPrediction() { return predictionModule ??= importPrediction(); }
     function loadRealtime() { return realtimeModule ??= importRealtime(); }
     function loadHistorical() { return historicalModule ??= importHistorical(); }
@@ -104,6 +107,11 @@
                 </button>
             </li>
             <li>
+                <button class="nav-button" class:active={activeView === "scheduler"} onclick={() => selectView("scheduler")} aria-current={activeView === "scheduler" ? "page" : undefined}>
+                    <CalendarDays size={18} aria-hidden="true" />定时任务
+                </button>
+            </li>
+            <li>
                 <button class="nav-button" class:active={activeView === "settings"} onclick={() => selectView("settings")} aria-current={activeView === "settings" ? "page" : undefined}>
                     <SettingsIcon size={18} aria-hidden="true" />系统设置
                 </button>
@@ -123,6 +131,11 @@
             {#await loadScreening() then module}
                 {@const Component = module.default}
                 <Component onNavigate={navigate} />
+            {/await}
+        {:else if activeView === "scheduler"}
+            {#await loadScheduler() then module}
+                {@const Component = module.default}
+                <Component />
             {/await}
         {:else if activeView === "favorites"}
             {#await loadFavorites() then module}

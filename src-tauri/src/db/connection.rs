@@ -59,6 +59,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("09_trading_discipline.sql", include_str!("../../migrations/09_trading_discipline.sql")),
     ("10_ai_prediction.sql", include_str!("../../migrations/10_ai_prediction.sql")),
     ("11_research_cache.sql", include_str!("../../migrations/11_research_cache.sql")),
+    ("12_scheduled_tasks.sql", include_str!("../../migrations/12_scheduled_tasks.sql")),
 ];
 
 /// 按顺序执行全部迁移，可重复调用。

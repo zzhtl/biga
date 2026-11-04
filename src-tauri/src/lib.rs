@@ -16,6 +16,7 @@ pub mod discipline;
 pub mod prediction;
 pub mod services;
 pub mod ai;
+pub mod scheduler;
 
 // 命令层
 mod commands;
@@ -41,6 +42,16 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            commands::scheduler::list_scheduled_tasks,
+            commands::scheduler::is_scheduler_read_only,
+            commands::scheduler::save_scheduled_task,
+            commands::scheduler::set_scheduled_task_enabled,
+            commands::scheduler::delete_scheduled_task,
+            commands::scheduler::run_scheduled_task,
+            commands::scheduler::cancel_scheduled_task,
+            commands::scheduler::list_scheduled_task_runs,
+            commands::scheduler::list_paper_trade_records,
+            commands::scheduler::get_paper_task_template,
             commands::ai::list_ai_connections,
             commands::ai::save_ai_connection,
             commands::ai::delete_ai_connection,
@@ -128,13 +139,47 @@ pub fn run() {
                 // 装机后 migrations/ 不在 CWD 里，原来的读盘写法会静默跳过、一张表都不建。
                 run_migrations(&pool).await.expect("数据库迁移失败");
 
-                ai::service::recover_jobs(&pool).await.expect("AI 任务恢复失败");
-                app.manage(std::sync::Arc::new(ai::service::AiState::default()));
+                let ai_state = std::sync::Arc::new(ai::service::AiState::default());
+                let scheduler = scheduler::Scheduler::open_desktop(&pool, &db_path).await.expect("定时任务初始化失败");
+                if let Some(owner) = &scheduler.0 {
+                    ai::service::recover_jobs(&pool).await.expect("AI 任务恢复失败");
+                    owner.configure_native(Some(app.handle().clone()), ai_state.clone());
+                    owner.start(pool.clone());
+                }
+                app.manage(scheduler);
+                app.manage(ai_state);
 
                 app.manage(pool);
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                tauri::async_runtime::block_on(async {
+                    if let Some(ai_state) = app.try_state::<std::sync::Arc<ai::service::AiState>>() {
+                        let ids = {
+                            let jobs = ai_state.running.lock().await;
+                            for sender in jobs.values() { let _ = sender.send(true); }
+                            jobs.keys().cloned().collect::<Vec<_>>()
+                        };
+                        let _ = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                            while !ai_state.running.lock().await.is_empty() {
+                                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                            }
+                        }).await;
+                        if let Some(pool) = app.try_state::<db::DbPool>() {
+                            for id in ids {
+                                let _ = sqlx::query("UPDATE ai_prediction_jobs SET status='cancelled',stage='桌面窗口关闭，任务已取消',error='任务随窗口关闭取消' WHERE id=? AND status IN ('preparing','running')")
+                                    .bind(id).execute(&*pool).await;
+                            }
+                        }
+                    }
+                    if let Some(scheduler) = app.try_state::<scheduler::DesktopScheduler>() {
+                        if let Some(owner) = &scheduler.inner().0 { owner.shutdown().await; }
+                    }
+                });
+            }
+        });
 }
