@@ -9,3 +9,4 @@
 # SQLite 数据库二进制（含 -wal/-shm 等边车文件），不入库
 /db/*.db
 /db/*.db-*
+/db/*.scheduler.lock

@@ -1,0 +1,18 @@
+[Unit]
+Description=BigA release - 10 valid trading days paper experiment
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/qingteng/rust-workspace/biga
+ExecStart=/home/qingteng/rust-workspace/biga/.data/releases/current/biga-scheduler /home/qingteng/rust-workspace/biga/src-tauri/db/stock_data.db /home/qingteng/rust-workspace/biga/.data/paper-live/status.json
+Environment=TMPDIR=/home/qingteng/rust-workspace/biga/.data/paper-live/tmp
+Environment=PATH=/home/qingteng/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=default.target
