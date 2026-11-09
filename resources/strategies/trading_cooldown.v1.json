@@ -1,0 +1,37 @@
+{
+  "version": "closed-net-loss-cooldown-v1",
+  "status": "optional_research_candidate",
+  "recorded_at": "2026-11-09T07:29:39.368005+00:00",
+  "user_endorsement": "连续3笔亏损后暂停5个交易日我觉得是一个不错的规则",
+  "latest_user_direction": "你可以不保留，我只需要最终规则能尽可能盈利即可",
+  "selection_policy": "三亏停五不是必须保留的约束；根据扣费后的整体收益、风险、执行条件及新样本证据，允许保留、替换或取消。原实验结果保持原样，不回写成新规则业绩。",
+  "scope": "同一策略账户的已平仓交易；独立研究对照账户分别计算。认可风控方向不等于已部署应用或授权真实证券委托。",
+  "trigger": {
+    "consecutive_closed_net_losses": 3,
+    "net_pnl_definition": "已平仓并计入约定费用、税费及滑点的账本净盈亏；net_pnl<0为亏损。",
+    "nonloss_closed_trade": "net_pnl>=0中断连续亏损计数",
+    "cash_or_unfilled": "不计交易，也不清零连续亏损计数",
+    "unclosed_position": "不作为已实现亏损计数；未退出持仓仍阻止新开仓"
+  },
+  "pause": {
+    "buy_sessions": 5,
+    "first_session": "第3笔亏损退出当日，早盘退出后当天下午开始不再新增买入",
+    "resume": "第6个市场交易日可以重新评估；满足选股条件才买入，不强制恢复交易",
+    "counter_after_pause": "恢复后新成交从0重新计数；单仓回放实现于触发时清零并用暂停标记锁住新买入"
+  },
+  "preserved_execution": {
+    "entry": "15:00",
+    "exit": "下一交易日09:40",
+    "no_extension_for_loss": true
+  },
+  "implementation_status": {
+    "historical_replay": "已实际执行并核对资金路径",
+    "live_application": "尚未修改已运行桌面程序或原定时任务",
+    "persistent_live_state_required": "实时接入时须按唯一平仓记录幂等计数，持久保存恢复日期；换模型或重启不能绕过冷静期"
+  },
+  "evidence": {
+    "study": ".data/volume-price-learning-20261109-v7",
+    "source_candidate": "v4__tree3_leaf40_w120_b60_daily_plain__three_losses_pause5",
+    "limitation": "结果是已见历史上的研发对照，不能视为稳定盈利保证。"
+  }
+}
