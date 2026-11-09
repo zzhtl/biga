@@ -1,0 +1,106 @@
+{
+  "version": "qiming-case-followup-v1",
+  "recorded_at": "2026-11-06T01:44:56.869584+00:00",
+  "case_id": "qiming-pullback-continuation-case-v1",
+  "case_library": "resources/strategies/preserved_rules.v1.json",
+  "status": "paper_overnight_trade_closed_at_loss",
+  "eligible_as_profitable_rule": false,
+  "scope": "补充原观察案例的实际模拟退出结果，不改变冻结的两套历史盈利规则、原成交或策略参数",
+  "entry": {
+    "side": "buy",
+    "paper_only": true,
+    "price": 14.62,
+    "quantity": 3400,
+    "costs": 65.12,
+    "recorded_at": "2026-11-05T15:25:13.178530+08:00",
+    "price_as_of": "2026-11-05T15:00:00+08:00"
+  },
+  "exit": {
+    "side": "sell",
+    "paper_only": true,
+    "price": 14.36,
+    "quantity": 3400,
+    "costs": 88.37,
+    "quote_at": "2026-11-06T09:40:03+08:00",
+    "recorded_at": "2026-11-06T09:40:09.600391+08:00",
+    "fill_model": "fresh_quote_with_cost_assumptions"
+  },
+  "quantity": 3400,
+  "initial_capital": 50000.0,
+  "gross_pnl": -884.0,
+  "total_costs_including_slippage": 153.49,
+  "realized_net_pnl": -1037.49,
+  "account_net_return": -0.0207498,
+  "ending_cash": 48962.51,
+  "morning_evidence": {
+    "opening": 14.1,
+    "highest_through_exit_quote": 14.53,
+    "quote_at": "2026-11-06T09:40:03+08:00",
+    "comparison": "截至09:40:03，当日最高报价14.53仍低于前日14:50至14:57的全部分钟采样报价；开盘14.10至退出14.36的反弹不等于隔夜盈利"
+  },
+  "previous_tail_quotes": [
+    {
+      "time": "1450",
+      "price": 14.59
+    },
+    {
+      "time": "1451",
+      "price": 14.59
+    },
+    {
+      "time": "1452",
+      "price": 14.6
+    },
+    {
+      "time": "1453",
+      "price": 14.59
+    },
+    {
+      "time": "1454",
+      "price": 14.6
+    },
+    {
+      "time": "1455",
+      "price": 14.6
+    },
+    {
+      "time": "1456",
+      "price": 14.62
+    },
+    {
+      "time": "1457",
+      "price": 14.63
+    }
+  ],
+  "assessment": {
+    "selection": "前日回落低点抬高、均价上方运行和尾盘延续的事实继续保留；一次日内强势不能证明下一交易日开盘溢价",
+    "entry_and_exit": "14.62收盘代理买入至次日09:40报价退出这笔组合已经净亏损；不能作为成功交易规则",
+    "observed_loss_path": "买价14.62，次日低开14.10，至09:40回升至14.36；价格仍低于成本，费用进一步增加亏损",
+    "unresolved": "尚无证据证明延后退出或其他入场时点更优；也不能据此确认或否定股票未来表现",
+    "future_comparison": "后续把同一选股条件与事先固定的入场、退出方式配对验证，分别报告选股表现和实际净收益；遵守空仓、风险控制及最多三交易日约束，不将后来的最佳价格倒填为卖点"
+  },
+  "limitations": [
+    "这是盘后选股、用户指定以前日收盘价假设买入的独立模拟，不是前瞻冻结策略的实盘成交",
+    "退出使用09:40:03真实报价及约定费用；价格代理不保证券商成交",
+    "判断截止于归档退出报价，不使用之后价格证明应当持有"
+  ],
+  "sources": [
+    {
+      "path": ".data/paper-live/close-selection-20261105/paper_trade.json",
+      "sha256": "c24f5846c3b19038a017eb57bd47a89b0e4132f8acf357877c664b31bacf7898"
+    },
+    {
+      "path": ".data/paper-live/close-selection-20261105/selection.json",
+      "sha256": "d1c00c34c574fe42851dc1ec60eae5313ba033fd819b19cde1437be6f8c93bf9"
+    },
+    {
+      "path": ".data/paper-live/close-selection-20261105/raw/sz002439.json",
+      "sha256": "7c9ce7ea43253ab8e1a515dfac996c7ca7cbb52119ae0e68f992e1d7b6d5aa40"
+    }
+  ],
+  "exit_quote_source": {
+    "url": "https://qt.gtimg.cn/q=sz002439",
+    "quote_at": "2026-11-06T09:40:03+08:00",
+    "sha256": "3cb82265a449b2e414dd3544c921b19cb69aa8b31f7df89f70ea5de89ac161af"
+  }
+}
