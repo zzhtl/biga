@@ -1,0 +1,82 @@
+{
+  "version": "tech-primary-defensive-cap-v2",
+  "recorded_at": "2026-11-06T02:00:59.941104+00:00",
+  "user_preferences": {
+    "technology_only": false,
+    "banks_allowed": true,
+    "large_cap_blue_chip_candidates_allowed": true,
+    "allow_cash": true,
+    "avoid_large_risks": true,
+    "accept_small_losses_for_larger_gains": true,
+    "maximum_holding_sessions_including_entry": 3,
+    "technology_primary": true,
+    "defensive_only_share_maximum": 0.2,
+    "defensive_only_when_market_evidence_supports": true
+  },
+  "universe_sources": [
+    {
+      "code": "980112",
+      "name": "国证AI应用",
+      "role": "科技成长候选"
+    },
+    {
+      "code": "399363",
+      "name": "国证算力",
+      "role": "科技成长候选"
+    },
+    {
+      "code": "980017",
+      "name": "国证芯片",
+      "role": "科技成长候选"
+    },
+    {
+      "code": "980022",
+      "name": "机器人产业",
+      "role": "科技成长候选"
+    },
+    {
+      "code": "399431",
+      "name": "国证银行",
+      "role": "银行防御候选"
+    },
+    {
+      "code": "399314",
+      "name": "巨潮大盘",
+      "role": "大盘蓝筹候选"
+    }
+  ],
+  "selection": "科技为主，默认、收藏和自定义有效候选池均满足银行及非科技大盘股合计占比<=20%，科技占比>=80%，总数<=100。若科技有G只，则防御最多floor(G/4)只且最多20只；科技不足时不以20只补足。",
+  "regime_comparison": "优先科技机会；只有当可见市场环境、相对强弱、回撤及成交承接支持防御时考虑防御备选，并说明依据。没有合适标的允许空仓。",
+  "risk_interpretation": [
+    "银行和大市值不是低风险或盈利保证",
+    "银行、大盘股无需证明与科技产业相关",
+    "量价、实际买价、费用和约定卖出时点仍决定交易结果",
+    "没有足够扣费空间或风险依据不足时允许空仓"
+  ],
+  "historical_scope": "preserved_rules.v1.json中的10股池和历史收益不改写；扩池策略收益尚待独立验证",
+  "execution_binding": {
+    "pool": "src-tauri/src/ai/screening/focus.rs",
+    "screening": "src-tauri/src/ai/screening/mod.rs",
+    "analysis_version": "screening-v17-tech-primary-defensive-cap"
+  },
+  "holding_note": "三交易日为用户允许的最长持有；现有隔夜计划仍按次日固定早盘退出，未经另行验证不延长到三日",
+  "supersedes": "resources/strategies/universe_policy.v1.json",
+  "overlap_classification": "同时属于四个科技指数之一的大盘股按科技归类，只有非科技的银行/大盘成分计入防御额度。",
+  "allocation_examples": [
+    {
+      "growth": 80,
+      "defensive_max": 20,
+      "total": 100
+    },
+    {
+      "growth": 74,
+      "defensive_max": 18,
+      "total": 92
+    },
+    {
+      "growth": 40,
+      "defensive_max": 10,
+      "total": 50
+    }
+  ]
+}

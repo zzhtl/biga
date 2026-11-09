@@ -310,24 +310,6 @@ fn ranking_uses_component_sum_and_stable_ties_then_keeps_only_one_pick() {
 }
 
 #[test]
-fn ai_cannot_inflate_profit_score_or_exit_price_to_bypass_entry_cap() {
-    let (mut candidate, _) = analyze_candidate(stock("600000"), history("600000"), receipt()).unwrap();
-    let evidence = profit::assess(&[0.01; 12], &[0.01; 4], &[1.02; 12], 23.0);
-    candidate.overnight.as_mut().unwrap().eligible = true;
-    candidate.overnight.as_mut().unwrap().profit = Some(evidence.clone());
-    let mut selection = Selection { summary:"模拟".into(), market_risks:vec!["风险".into()], shortage_reason:"一只".into(), picks:vec![scored_pick("600000",40.0,25.0)] };
-    selection.picks[0].forecast[1].expected = 1000.0;
-    selection.apply_profit_evidence(&[candidate.clone()]);
-    assert_eq!(selection.picks.len(),1);
-    assert_eq!(selection.picks[0].forecast[1].expected,evidence.expected_exit_price.unwrap());
-    assert_eq!(selection.picks[0].score_breakdown.as_ref().unwrap().profitability.points,evidence.profitability_points);
-    selection.picks[0].entry.high = evidence.max_entry_price.unwrap()+0.01;
-    selection.picks[0].forecast[1].expected = 1000.0;
-    selection.apply_profit_evidence(&[candidate]);
-    assert!(selection.picks.is_empty(),"再乐观的AI预测也不能放宽数据给出的买入上限");
-}
-
-#[test]
 fn only_shanghai_and_shenzhen_mainboard_stocks_are_eligible() {
     for (symbol, exchange) in [("688001","sh"),("300001","sz"),("301001","sz"),("920001","bj"),("900001","sh"),("200001","sz")] {
         let mut info = stock(symbol); info.exchange = exchange.into();
@@ -388,7 +370,7 @@ async fn active_job_is_deduplicated_and_recovered_without_starting_a_process() {
 }
 
 #[test]
-fn overnight_validation_requires_net_edge_and_never_reuses_three_day_logic() {
+fn overnight_validation_treats_historical_rules_as_reference() {
     let (_,mut snapshot)=analyze_candidate(stock("600000"),history("600000"),receipt()).unwrap();
     snapshot.technical["overnight"]["eligible"]=json!(true);
     let mut chosen=pick("600000",80.0);
@@ -396,10 +378,10 @@ fn overnight_validation_requires_net_edge_and_never_reuses_three_day_logic() {
     let mut selection=Selection {summary:"隔夜观察".into(),market_risks:vec!["风险".into()],shortage_reason:"不凑数".into(),picks:vec![chosen]};
     selection.validate_overnight(&[snapshot.clone()],&[]).unwrap();
     selection.picks[0].forecast[1].expected=23.01;
-    assert!(selection.validate_overnight(&[snapshot.clone()],&[]).is_err(),"微小上涨不能忽略交易费用");
+    assert!(selection.validate_overnight(&[snapshot.clone()],&[]).is_ok(),"收益判断由AI综合评估，不设机械阈值");
     selection.picks[0].forecast[1].expected=23.2;
     snapshot.technical["overnight"]["eligible"]=json!(false);
-    assert!(selection.validate_overnight(&[snapshot],&[]).is_err());
+    assert!(selection.validate_overnight(&[snapshot],&[]).is_ok());
 }
 
 fn rebound_history() -> Vec<HistoricalData> {

@@ -3,6 +3,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+pub fn available_sources(data: &Snapshot, web: &[super::research::WebSource]) -> Vec<&'static str> {
+    let mut available = vec!["history", "technical"];
+    if data.valuation.is_some() { available.push("valuation"); }
+    if !data.fundamentals.is_empty() { available.push("fundamentals"); }
+    if web.iter().any(|s|s.symbol==data.symbol || s.symbol=="market") { available.push("web"); }
+    available
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScreeningRequest {
     pub connection_id: String,
@@ -119,29 +127,6 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// 只收紧 AI 的价格和评分；不为制造推荐抬高卖价或放宽历史证据。
-    pub fn apply_profit_evidence(&mut self, candidates: &[Candidate]) {
-        self.picks.retain_mut(|pick| {
-            let Some(profit) = candidates.iter().find(|c| c.stock.symbol == pick.symbol)
-                .and_then(|c| c.overnight.as_ref()).filter(|o| o.eligible).and_then(|o| o.profit.as_ref()) else { return false; };
-            if profit.max_entry_price.is_none_or(|cap| pick.entry.high > cap)
-                || profit.stressed_net_return.is_none_or(|r| r <= 0.0) { return false; }
-            if let Some(score) = pick.score_breakdown.as_mut() {
-                score.profitability.points = profit.profitability_points;
-                score.profitability.reason = format!("代码计算：收缩后的保守净收益 {:.3}%，额外滑点压力后 {:.3}%；非未来盈利概率",
-                    profit.conservative_net_return.unwrap_or(0.0)*100.0, profit.stressed_net_return.unwrap_or(0.0)*100.0);
-            }
-            if let Some(point) = pick.forecast.get_mut(1) {
-                if let Some(cap) = profit.expected_exit_price {
-                    point.expected = point.expected.min(cap);
-                    point.lower = point.lower.min(point.expected);
-                }
-                if super::profit::net_at(pick.entry.high, point.expected).is_none_or(|r| r <= 0.002) { return false; }
-            }
-            true
-        });
-    }
-
     /// 新报告由后端汇总分项并排序，不能依赖模型自报的总分或数组顺序。
     pub fn rank(&mut self) -> Result<(), String> {
         for pick in &mut self.picks {
@@ -205,14 +190,13 @@ impl Selection {
                 || pick.risks.iter().chain(&pick.invalidation).any(|s| s.trim().is_empty()) {
                 return Err("每只推荐必须包含比较理由、至少三条依据、早盘条件和风险".into());
             }
-            let mut available = vec!["history", "technical"];
-            if data.valuation.is_some() { available.push("valuation"); }
-            if !data.fundamentals.is_empty() { available.push("fundamentals"); }
-            if web.iter().any(|s| s.symbol == pick.symbol || s.symbol == "market") { available.push("web"); }
-            for factor in &pick.factors {
-                if factor.text.trim().is_empty() || factor.sources.is_empty()
-                    || factor.sources.iter().any(|s| !available.contains(&s.as_str())) {
-                    return Err("AI 推荐引用了未提供或过期的数据".into());
+            let available = available_sources(data,web);
+            for (index,factor) in pick.factors.iter().enumerate() {
+                if factor.text.trim().is_empty() || factor.sources.is_empty() {
+                    return Err(format!("{} 第{}条依据的内容或来源为空",pick.symbol,index+1));
+                }
+                if let Some(source) = factor.sources.iter().find(|s|!available.contains(&s.as_str())) {
+                    return Err(format!("{} 第{}条依据引用未提供的数据来源 {}；实际可用：{}",pick.symbol,index+1,source,available.join(",")));
                 }
             }
             if pick.forecast.len() != if overnight { 2 } else { 3 } { return Err("推荐情景与交易计划天数不一致".into()); }
@@ -226,9 +210,8 @@ impl Selection {
                 return Err("推荐股票的第三日基准情景应高于参考收盘价，否则应从推荐中剔除".into());
             }
             let entry = &pick.entry;
-            if overnight && (data.technical["overnight"]["eligible"] != true
-                || super::profit::net_at(entry.high, pick.forecast[1].expected).is_none_or(|r| r <= 0.002)) {
-                return Err("隔夜推荐须通过反弹与历史收益门槛，且次日早盘基准情景须覆盖买入上限及预估成本".into());
+            if overnight && super::profit::net_at(entry.high, pick.forecast[1].expected).is_none() {
+                return Err("买入区间上限无法按5万元资金、100股整手及费用形成有效计划".into());
             }
             if ![entry.low, entry.high, entry.stop_loss, entry.take_profit].iter().all(|v| v.is_finite() && *v > 0.0)
                 || entry.stop_loss >= entry.low || entry.low > entry.high || entry.high >= entry.take_profit {
@@ -250,6 +233,8 @@ pub struct ScreeningReport {
     pub requested_symbols: Vec<String>,
     pub candidates: Vec<Candidate>,
     pub excluded: Vec<Exclusion>,
+    #[serde(default)]
+    pub market_context: Option<Value>,
     pub shortlist: Shortlist,
     pub details: Vec<Snapshot>,
     pub research_hash: String,
@@ -259,7 +244,7 @@ pub struct ScreeningReport {
     pub usage: Vec<Value>,
     #[serde(default)]
     pub discipline: Option<Value>,
-    /// 新报告保留通过门槛后的完整榜单；selection.picks 仅保留唯一执行候选。
+    /// 新报告保留 AI 综合比较的完整榜单；selection.picks 仅保留唯一执行候选。
     #[serde(default)]
     pub ranking: Option<Vec<Pick>>,
 }
@@ -284,4 +269,23 @@ pub fn selection_schema() -> Value {
     let breakdown = object(json!({"profitability":component(40),"risk":component(25),"rebound":component(20),"liquidity":component(15)}));
     let pick = object(json!({"symbol":text,"score":number,"score_breakdown":breakdown,"thesis":text,"comparison":text,"factors":{"type":"array","items":factor},"forecast":{"type":"array","items":point},"entry":entry,"risks":strings,"invalidation":strings}));
     object(json!({"summary":text,"market_risks":strings,"shortage_reason":text,"picks":{"type":"array","items":pick}}))
+}
+
+/// 输出约束与后端按股核验共用来源清单，避免把网页财报误标为未提供的结构化财务。
+pub fn selection_schema_for(details: &[Snapshot], web: &[super::research::WebSource]) -> Value {
+    let mut schema = selection_schema();
+    let template = schema["properties"]["picks"]["items"].clone();
+    let mut groups: std::collections::BTreeMap<Vec<&'static str>, Vec<String>> = std::collections::BTreeMap::new();
+    for data in details { groups.entry(available_sources(data,web)).or_default().push(data.symbol.clone()); }
+    let variants = groups.into_iter().map(|(available,symbols)| {
+        let mut pick = template.clone();
+        pick["properties"]["symbol"] = json!({"type":"string","enum":symbols});
+        let factor = &mut pick["properties"]["factors"]["items"];
+        factor["properties"]["text"]["minLength"] = json!(1);
+        factor["properties"]["sources"]["minItems"] = json!(1);
+        factor["properties"]["sources"]["items"]["enum"] = json!(available);
+        pick
+    }).collect::<Vec<_>>();
+    if !variants.is_empty() { schema["properties"]["picks"]["items"] = json!({"anyOf":variants}); }
+    schema
 }

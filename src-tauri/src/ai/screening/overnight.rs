@@ -2,13 +2,14 @@
 use crate::{db::models::HistoricalData, utils::date::get_next_trading_day};
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: &str = "overnight-rebound-v6-profit-evidence-mainboard";
+pub const VERSION: &str = "overnight-volume-price-v10-mainboard";
 pub const SLOT_CAPITAL: f64 = 50_000.0;
 pub const HIGH_LOOKBACK: usize = 120;
 pub const MIN_DRAWDOWN_PCT: f64 = 45.0;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ReboundSignal {
+    /// 旧超跌模型的形态匹配结果，仅用于参考统计，不控制当前 AI 推荐。
     pub eligible: bool,
     pub score: f64,
     pub drawdown_20d: f64,
@@ -165,18 +166,39 @@ pub struct OpeningEvidence {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OvernightAssessment {
+    #[serde(default)]
+    pub reference_only: bool,
     pub signal: ReboundSignal,
     pub full: SampleStats,
     pub recent: SampleStats,
     pub recent_from: String,
     pub unresolved: usize,
     pub deferred_exits: usize,
+    /// 旧超跌与收益规则的匹配结果；reference_only=true 时不是交易准入标记。
     pub eligible: bool,
     pub reasons: Vec<String>,
     #[serde(default)]
     pub opening: Option<OpeningEvidence>,
     #[serde(default)]
     pub profit: Option<super::profit::ProfitEvidence>,
+}
+
+impl OvernightAssessment {
+    /// 保留历史样本口径，但不把旧规则的准入标记、否决措辞或价格上限交给 AI 当指令。
+    pub fn reference(&self) -> serde_json::Value {
+        let mut value = serde_json::json!(self);
+        if let Some(object) = value.as_object_mut() { object.remove("eligible"); object.remove("reasons"); }
+        if let Some(signal) = value["signal"].as_object_mut() {
+            signal.remove("eligible"); signal.remove("reasons"); signal.remove("score");
+        }
+        if let Some(profit) = value["profit"].as_object_mut() {
+            if let Some(price) = profit.remove("max_entry_price") { profit.insert("historical_entry_reference".into(), price); }
+            if let Some(price) = profit.remove("expected_exit_price") { profit.insert("historical_exit_reference".into(), price); }
+            profit.remove("profitability_points");
+        }
+        value["interpretation"] = serde_json::json!("全部仅为参考。回撤45%、九连跌、RSI、波动、成交额及旧超跌模型的样本数、历史收益、价格估计均不限制推荐、评分或预测区间。无历史信号样本不等于没有投资机会；历史unresolved包含窗口末尚未结算或价格基准变化，不等于当前有持仓。结合产业关联、趋势量价、催化与隔夜风险独立综合判断。");
+        value
+    }
 }
 
 fn stats(returns: &[f64]) -> SampleStats {
@@ -244,19 +266,23 @@ pub fn assess(bars: &[HistoricalData]) -> OvernightAssessment {
     if profit.stressed_net_return.is_none_or(|v| v <= 0.0) { reasons.push("增加双边各 10bp 滑点后，保守收益估计不足以覆盖成本".into()); }
     let opening = OpeningEvidence { recent_20:opening_stats(bars,20), recent_60:opening_stats(bars,60),
         limitation:"仅为已知日线的前收盘到次日开盘统计，不是筛选信号回测或未来胜率。存在缺失/无法成交样本时不报完整净均值；没有分钟序列，不能推断09:45/10:00实测收益或用全天最高价代替卖价。".into() };
-    OvernightAssessment { signal:current, full, recent, recent_from:bars.get(split).map(|b| b.date.to_string()).unwrap_or_default(), unresolved, deferred_exits, eligible:reasons.is_empty(), reasons, opening:Some(opening), profit:Some(profit) }
+    OvernightAssessment { reference_only:true, signal:current, full, recent, recent_from:bars.get(split).map(|b| b.date.to_string()).unwrap_or_default(), unresolved, deferred_exits, eligible:reasons.is_empty(), reasons, opening:Some(opening), profit:Some(profit) }
 }
 
 pub fn discipline() -> serde_json::Value {
     serde_json::json!({"version":VERSION,"entry_window":"14:50–14:57（北京时间）","exit_window":"下一交易日 09:30–09:45（不含09:45）退出，不因未盈利延长持仓",
+        "research_policy":{"version":crate::ai::volume_price_rules::VERSION,"sha256":crate::ai::volume_price_rules::policy_hash()},
         "prediction_target":"仅判断下一交易日开盘及前15分钟的退出机会；最近20/60次开盘价格证据供AI比较，午后或收盘上涨不作为持仓理由。分钟数据缺失时只报告开盘代理，不能虚构09:45/10:00预测命中率",
         "execution":"观察计划；入场前须复核实时价格、停牌、涨跌停及公告，无分钟数据时不确认可成交",
-        "backtest":"前一交易日信号 → 下一交易日收盘价代理买入 → 再下一交易日开盘价卖出；日线代理，未验证分钟执行",
+        "backtest":"旧超跌模型参考统计：前一交易日信号 → 下一交易日收盘价代理买入 → 再下一交易日开盘价卖出；仅作参考，不是当前AI决策策略的回测业绩",
         "costs":"单股每笔约 5 万元、100 股整手；双边佣金万三/最低 5 元、过户费万分之 0.1、每边滑点 10bp，卖出印花税万分之 5",
         "universe":"仅沪深主板普通 A 股，不操作创业板、科创板、北交所及风险警示股票",
-        "profit_model":"收益分由代码计算：比较全窗口、近期和去最佳单笔后的净均值，按样本量向零收缩并测试额外双边各10bp滑点；AI不得抬高价格或收益分绕过门槛。胜率区间仅为历史样本估计，未校准未来概率",
+        "focus":super::focus::DESCRIPTION,
+        "volume_price":super::intraday::RULES,
+        "reference_only":true,
+        "profit_model":"历史收益、去最佳单笔、额外滑点压力、前推样本与历史价格估计均为参考，不设样本数、收益正负或价格上限门槛，不覆盖AI评分。AI须结合新证据说明价格情景与扣费收益依据；历史胜率不是未来概率",
         "daily_pick_limit":1,
-        "oversold":"两条独立路径：近 120 个已完成交易日高点回撤至少 45%，或首次连续 9 个交易日收盘下跌及其后首个止跌日；两者都须止跌确认、RSI与原风险检查。近 10 条交易记录出现盘中触及跌停或不可交易日直接排除。九连跌不代表次日必涨；除权后不足 120 根同基准日线不判断高点回撤路径",
+        "oversold":"回撤45%、九连跌、RSI、止跌形态、波动与历史成交额只作参考，不作为入选或否决条件。可以评估趋势延续、回调企稳、突破等机会，按全部可用证据综合比较；跌得多或历史胜率高都不代表次日必涨",
         "position":"每天重新排名，只选第一名一只沪深主板股票，每笔最多约 5 万元并按100股整手核算费用，其余保留现金；第一名不满足尾盘入场条件则空仓，不改买第二名；账户月内从高点回撤 10% 后暂停本月新买入",
         "sample":"仅使用截至信号日的历史；最近三分之一窗口为近期检验，不是独立样本外收益或 AI 历史预测"})
 }

@@ -269,7 +269,7 @@ fn quote_json(quote: &Quote) -> Value { json!(quote) }
 /// 根据当日行情排除停牌、无成交和风险警示股票；保留完整响应，不能静默忽略缺失的代码。
 pub async fn trading_pool(pool: &DbPool) -> Result<(Vec<crate::db::models::StockInfo>, Value), String> {
     let stocks = screening::stock_pool(pool, "liquid").await?;
-    if stocks.len()<10 { return Err("本地股票池少于 10 只".into()); }
+    if stocks.len()<10 { return Err("成长与防御方向的主板候选少于 10 只".into()); }
     let codes = stocks.iter().map(|s|format!("{}{}",if s.symbol.starts_with('6') {"sh"} else {"sz"},s.symbol)).collect::<Vec<_>>().join(",");
     let url = format!("https://qt.gtimg.cn/q={codes}");
     let response = reqwest::Client::new().get(&url).header("User-Agent","Mozilla/5.0").timeout(std::time::Duration::from_secs(30)).send().await.map_err(|e|format!("候选池交易状态查询失败：{e}"))?;
@@ -312,7 +312,7 @@ async fn begin_screening(pool: &DbPool, state: &mut Value, date: &str, ai_state:
     let (stocks, evidence) = trading_pool(pool).await?;
     day_status(state, date)["pool_evidence"] = evidence;
     let symbols: Vec<_> = stocks.into_iter().map(|s| s.symbol).take(100).collect();
-    if symbols.len() < 10 { return Err("本地股票池少于 10 只，请先在 BigA 刷新股票列表和历史行情".into()); }
+    if symbols.len() < 10 { return Err("成长与防御方向的可交易主板候选少于 10 只，请核查来源与交易状态".into()); }
     let connection = service::connections(pool).await?.into_iter().next().ok_or("请先配置 AI 连接")?;
     let job = screening::start(pool.clone(), ai_state.clone(), app.cloned(), ScreeningRequest { connection_id: connection.id, symbols, regenerate: false }).await?;
     day_status(state, date)["screening_job_id"] = json!(job.id);
@@ -341,11 +341,12 @@ async fn buy(state: &mut Value, report: &Value, now: DateTime<FixedOffset>, date
     if !(890..897).contains(&minute(now)) { return Err("不在 14:50–14:57 买入窗口".into()); }
     let generated = DateTime::parse_from_rfc3339(&text(report, "generated_at")?).map_err(|_| "AI 报告生成时间无效")?;
     if generated > now || report["dates"][0].as_str() != Some(date) { return Err("AI 报告时间或计划日期无效".into()); }
+    if report["discipline"]["version"].as_str() != Some(screening::overnight::VERSION) { return Err("选股规则版本已变更，请使用当前规则重新分析，旧报告只供回看".into()); }
     let requested = report["requested_symbols"].as_array().ok_or("AI 报告缺少原始候选池")?;
     let candidates = report["candidates"].as_array().ok_or("AI 报告缺少行情覆盖信息")?;
     if requested.len()<10 || candidates.len()!=requested.len() { return Err("候选池行情未完整覆盖，不把数据缺失计作有效空仓或交易日".into()); }
     // 完整候选与 AI 来源已保存在对应 job 中，账本只保存执行计划，避免每分钟重复复制大报告。
-    day_status(state, date)["decision"] = json!({"generated_at":report["generated_at"],"dates":report["dates"],"selection":report["selection"]});
+    day_status(state, date)["decision"] = json!({"generated_at":report["generated_at"],"dates":report["dates"],"selection":report["selection"],"research_policy":report["discipline"]["research_policy"]});
     let picks = report["selection"]["picks"].as_array().ok_or("AI 报告缺少候选")?;
     if picks.is_empty() { record_cash(state, date, report["selection"]["summary"].as_str().unwrap_or("AI 选择空仓")); return Ok("AI 选择空仓".into()); }
     let pick = &picks[0]; let symbol = text(pick, "symbol")?;
@@ -362,8 +363,8 @@ fn apply_buy(state: &mut Value, pick: &Value, quote: &Quote, now: DateTime<Fixed
     if !state["position"].is_null() { return Err("旧持仓未退出，禁止新增或覆盖持仓".into()); }
     let symbol = text(pick, "symbol")?;
     day_status(state, date)["entry_quote"] = quote_json(quote);
-    if quote.price >= quote.limit_up - 0.005 || quote.low <= quote.limit_down + 0.005 {
-        record_cash(state, date, "涨停不假定买入，当日触及跌停放弃，不递补");
+    if quote.price >= quote.limit_up - 0.005 {
+        record_cash(state, date, "涨停报价不假定买入，不递补");
         return Ok("成交条件不符，空仓".into());
     }
     let low = pick["entry"]["low"].as_f64().ok_or("AI 买入区间无效")?; let high = pick["entry"]["high"].as_f64().ok_or("AI 买入区间无效")?;
