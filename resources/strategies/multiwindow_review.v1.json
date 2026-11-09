@@ -1,0 +1,99 @@
+{
+  "version": "multiwindow-review-v1",
+  "reviewed_at": "2026-11-06T04:08:45.304538+00:00",
+  "planned_windows": 6,
+  "completed_price_replay_windows": 5,
+  "additional_completed_windows": 4,
+  "unverified_window": {
+    "from": "2026-06-09",
+    "through": "2026-07-07",
+    "reason": "6月17日6只股票分钟收盘与独立日线不一致；次日决策还需该日前日分时，故6月17/18日输入未核实。没有将该窗替换为其他日期或算0收益。"
+  },
+  "rules_changed": false,
+  "selection_based_on_future_returns": false,
+  "historical_point_in_time_universe_verified": false,
+  "scope": "固定当前92股的真实价格回放，仅作条件性跨期诊断，不能作为无偏历史选股或实盘业绩",
+  "summary": [
+    {
+      "variant": {
+        "id": "flush_1500",
+        "entry_rule": "intraday_flush_reclaim",
+        "priority": "原排序：日内涨幅升序、可见成交额降序、代码升序"
+      },
+      "additional_valid_windows": 4,
+      "additional_profitable_windows": 4,
+      "additional_independent_starting_capital_pnl_sum": 2235.967680000009,
+      "additional_closed_trades": 6,
+      "note": "分段各从5万元开始，仅作分段统计；连续账户业绩另列。历史成分缺口仍存在。"
+    },
+    {
+      "variant": {
+        "id": "trend_1500",
+        "entry_rule": "trend_repair",
+        "priority": "原排序：距前日MA10绝对比例升序、可见成交额降序、代码升序"
+      },
+      "additional_valid_windows": 4,
+      "additional_profitable_windows": 1,
+      "additional_independent_starting_capital_pnl_sum": -11672.596109999955,
+      "additional_closed_trades": 48,
+      "note": "分段各从5万元开始，仅作分段统计；连续账户业绩另列。历史成分缺口仍存在。"
+    },
+    {
+      "variant": {
+        "id": "tech_priority_1500",
+        "entry_rule": "trend_then_flush",
+        "priority": "先科技上升背景内回落修复，再科技急跌修复；两者皆空时才考虑满足防御环境的防御候选，先trend后flush"
+      },
+      "additional_valid_windows": 4,
+      "additional_profitable_windows": 2,
+      "additional_independent_starting_capital_pnl_sum": -7200.84800999998,
+      "additional_closed_trades": 50,
+      "note": "分段各从5万元开始，仅作分段统计；连续账户业绩另列。历史成分缺口仍存在。"
+    }
+  ],
+  "baseline_source_comparison": [
+    {
+      "variant": "flush_1500",
+      "original_sina_return": 0.1140868961999999,
+      "baostock_replay_return": 0.11480559300000004,
+      "original_trades": 3,
+      "replay_trades": 3
+    },
+    {
+      "variant": "trend_1500",
+      "original_sina_return": -0.03551431199999977,
+      "baostock_replay_return": -0.05833437180000012,
+      "original_trades": 10,
+      "replay_trades": 11
+    },
+    {
+      "variant": "tech_priority_1500",
+      "original_sina_return": 0.04872397320000044,
+      "baostock_replay_return": 0.024375910200000517,
+      "original_trades": 11,
+      "replay_trades": 12
+    }
+  ],
+  "source_sensitivity_case": {
+    "symbol": "002230",
+    "date": "2026-10-28",
+    "original_last": 38.02,
+    "original_vwap": 38.02032112171998,
+    "replay_last": 38.03,
+    "replay_vwap": 38.02032136412249,
+    "observed_effect": "一分钱的来源报价差异跨过均价条件，使趋势回落和科技优先组合多买一笔；该笔实际代理结算亏损。规则未改变，差异保留，不择有利源。",
+    "underlying_reason_for_quote_difference": "未取得逐笔数据，未唯一确认来源之间分钟边界/采样差异"
+  },
+  "interpretation": {
+    "flush_1500": "新增4个可核算窗口都为正，但合计仅6笔、其中1笔亏损；不能外推每20日11%或稳定盈利。9月唯一一笔跨国庆且仅赚50.19元。",
+    "tech_priority_1500": "新增窗口2盈2亏，两期分别约亏7.90%、9.74%；不支持稳定盈利结论。",
+    "trend_1500": "新增4窗仅1窗为正，保留亏损对照。"
+  },
+  "future_validation_status": "未启动或完成新的20日前向验证；应在行情发生前锁定规则、股票池、数据源、截点、选择/空仓与成交约定，并保留失败和未成交。真实实盘成交须以实际成交记录为依据。",
+  "execution_model_limitations": [
+    "本轮收盘价与09:40分钟价为成交代理，并非券商真实成交",
+    "回放按执行价格计算100股整手数量；尚未验证收盘集合竞价前固定委托数量与限价的可执行性",
+    "前向测试须在行情结果发生前落盘选择和数量/订单规则，成交后只追加事实，不回填最有利价格或股数"
+  ],
+  "selection_logic_scope": "未读取后续收益仅指每次冻结规则决策的输入；不代表当前股票组选择及历史研发过程不存在偏差。"
+}

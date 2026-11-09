@@ -1,0 +1,1177 @@
+{
+  "version": "preserved-1500-0940-rules-v1",
+  "saved_at": "2026-11-06T02:35:44.889573+00:00",
+  "scope": "本轮20个历史买入决策日中的净盈利候选；不是独立样本外或20日AI生成业绩，未接入实时自动交易",
+  "original_versions_preserved": "resources/strategies/preserved_rules.v1.json",
+  "contract": {
+    "buy_dates": [
+      "2026-10-08",
+      "2026-10-09",
+      "2026-10-12",
+      "2026-10-13",
+      "2026-10-14",
+      "2026-10-15",
+      "2026-10-16",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22",
+      "2026-10-23",
+      "2026-10-26",
+      "2026-10-27",
+      "2026-10-28",
+      "2026-10-29",
+      "2026-10-30",
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04"
+    ],
+    "final_exit_date": "2026-11-05",
+    "decision_at": "14:45:00",
+    "visible_through": "14:40:00",
+    "entry_time": "15:00:00",
+    "exit_time": "09:40:00",
+    "capital": 50000.0,
+    "max_positions": 1,
+    "daily_pick_limit": 1,
+    "allow_cash": true,
+    "defensive_max_share": 0.2,
+    "pool_cap": "逐日仅使用当时可计算的候选；防御数量最多floor(科技数量/4)，按冻结股票池顺序保留，不以20只硬补满",
+    "defensive_environment": "为本轮事前固定的研究代理：上证与深证指数当前涨幅均值<0，且有效科技池上涨家数不足一半；防御股当前涨幅还须高于该指数均值。并非已验证的防御状态分类器。",
+    "execution": "15:00收盘价格仅是事前决策后的代理成交；涨停不假定买入、跌停或无量不假定卖出，不递补，不用随后高价替换09:40；发生未解决退出/公司行动时不报告完整盈利",
+    "fees": {
+      "commission_rate": 0.0003,
+      "commission_min": 5.0,
+      "transfer_rate": 1e-05,
+      "sell_stamp_rate": 0.0005,
+      "slippage_per_side": 0.001
+    }
+  },
+  "entry_conditions": {
+    "common": [
+      "current.last > current.vwap",
+      "current.last_30_minutes.change_pct > 0",
+      "生产prior_atr14>0且MA10有效；日线仅使用前一交易日及更早"
+    ],
+    "intraday_flush_reclaim": [
+      "current.last < previous_close - prior_atr14"
+    ],
+    "trend_repair": [
+      "D-1.close > D-1.ma10",
+      "D-1.ma10_change_pct > 0",
+      "current.change_pct < 0"
+    ]
+  },
+  "pool": [
+    {
+      "exchange": "sh",
+      "name": "瑞芯微",
+      "symbol": "603893"
+    },
+    {
+      "exchange": "sh",
+      "name": "兆易创新",
+      "symbol": "603986"
+    },
+    {
+      "exchange": "sz",
+      "name": "北方华创",
+      "symbol": "002371"
+    },
+    {
+      "exchange": "sz",
+      "name": "双环传动",
+      "symbol": "002472"
+    },
+    {
+      "exchange": "sh",
+      "name": "招商银行",
+      "symbol": "600036"
+    },
+    {
+      "exchange": "sh",
+      "name": "贵州茅台",
+      "symbol": "600519"
+    },
+    {
+      "exchange": "sz",
+      "name": "科大讯飞",
+      "symbol": "002230"
+    },
+    {
+      "exchange": "sh",
+      "name": "工业富联",
+      "symbol": "601138"
+    },
+    {
+      "exchange": "sz",
+      "name": "领益智造",
+      "symbol": "002600"
+    },
+    {
+      "exchange": "sh",
+      "name": "兴业银行",
+      "symbol": "601166"
+    },
+    {
+      "exchange": "sh",
+      "name": "中国平安",
+      "symbol": "601318"
+    },
+    {
+      "exchange": "sh",
+      "name": "恒生电子",
+      "symbol": "600570"
+    },
+    {
+      "exchange": "sh",
+      "name": "中科曙光",
+      "symbol": "603019"
+    },
+    {
+      "exchange": "sh",
+      "name": "长电科技",
+      "symbol": "600584"
+    },
+    {
+      "exchange": "sh",
+      "name": "浙江荣泰",
+      "symbol": "603119"
+    },
+    {
+      "exchange": "sh",
+      "name": "工商银行",
+      "symbol": "601398"
+    },
+    {
+      "exchange": "sz",
+      "name": "恺英网络",
+      "symbol": "002517"
+    },
+    {
+      "exchange": "sh",
+      "name": "中国电信",
+      "symbol": "601728"
+    },
+    {
+      "exchange": "sh",
+      "name": "豪威集团",
+      "symbol": "603501"
+    },
+    {
+      "exchange": "sz",
+      "name": "埃斯顿",
+      "symbol": "002747"
+    },
+    {
+      "exchange": "sh",
+      "name": "农业银行",
+      "symbol": "601288"
+    },
+    {
+      "exchange": "sh",
+      "name": "紫金矿业",
+      "symbol": "601899"
+    },
+    {
+      "exchange": "sz",
+      "name": "巨人网络",
+      "symbol": "002558"
+    },
+    {
+      "exchange": "sh",
+      "name": "中国移动",
+      "symbol": "600941"
+    },
+    {
+      "exchange": "sz",
+      "name": "通富微电",
+      "symbol": "002156"
+    },
+    {
+      "exchange": "sh",
+      "name": "交通银行",
+      "symbol": "601328"
+    },
+    {
+      "exchange": "sz",
+      "name": "美的集团",
+      "symbol": "000333"
+    },
+    {
+      "exchange": "sh",
+      "name": "三六零",
+      "symbol": "601360"
+    },
+    {
+      "exchange": "sz",
+      "name": "中兴通讯",
+      "symbol": "000063"
+    },
+    {
+      "exchange": "sh",
+      "name": "鸣志电器",
+      "symbol": "603728"
+    },
+    {
+      "exchange": "sh",
+      "name": "江苏银行",
+      "symbol": "600919"
+    },
+    {
+      "exchange": "sh",
+      "name": "长江电力",
+      "symbol": "600900"
+    },
+    {
+      "exchange": "sz",
+      "name": "德赛西威",
+      "symbol": "002920"
+    },
+    {
+      "exchange": "sh",
+      "name": "中天科技",
+      "symbol": "600522"
+    },
+    {
+      "exchange": "sz",
+      "name": "德明利",
+      "symbol": "001309"
+    },
+    {
+      "exchange": "sz",
+      "name": "三花智控",
+      "symbol": "002050"
+    },
+    {
+      "exchange": "sh",
+      "name": "浦发银行",
+      "symbol": "600000"
+    },
+    {
+      "exchange": "sh",
+      "name": "药明康德",
+      "symbol": "603259"
+    },
+    {
+      "exchange": "sz",
+      "name": "拓维信息",
+      "symbol": "002261"
+    },
+    {
+      "exchange": "sz",
+      "name": "沪电股份",
+      "symbol": "002463"
+    },
+    {
+      "exchange": "sz",
+      "name": "紫光国微",
+      "symbol": "002049"
+    },
+    {
+      "exchange": "sh",
+      "name": "拓普集团",
+      "symbol": "601689"
+    },
+    {
+      "exchange": "sz",
+      "name": "宁波银行",
+      "symbol": "002142"
+    },
+    {
+      "exchange": "sh",
+      "name": "用友网络",
+      "symbol": "600588"
+    },
+    {
+      "exchange": "sh",
+      "name": "生益科技",
+      "symbol": "600183"
+    },
+    {
+      "exchange": "sh",
+      "name": "三安光电",
+      "symbol": "600703"
+    },
+    {
+      "exchange": "sz",
+      "name": "雷赛智能",
+      "symbol": "002979"
+    },
+    {
+      "exchange": "sz",
+      "name": "平安银行",
+      "symbol": "000001"
+    },
+    {
+      "exchange": "sz",
+      "name": "完美世界",
+      "symbol": "002624"
+    },
+    {
+      "exchange": "sh",
+      "name": "中国联通",
+      "symbol": "600050"
+    },
+    {
+      "exchange": "sh",
+      "name": "士兰微",
+      "symbol": "600460"
+    },
+    {
+      "exchange": "sz",
+      "name": "兆威机电",
+      "symbol": "003021"
+    },
+    {
+      "exchange": "sh",
+      "name": "北京银行",
+      "symbol": "601169"
+    },
+    {
+      "exchange": "sz",
+      "name": "立讯精密",
+      "symbol": "002475"
+    },
+    {
+      "exchange": "sz",
+      "name": "东华软件",
+      "symbol": "002065"
+    },
+    {
+      "exchange": "sz",
+      "name": "浪潮信息",
+      "symbol": "000977"
+    },
+    {
+      "exchange": "sz",
+      "name": "盈峰环境",
+      "symbol": "000967"
+    },
+    {
+      "exchange": "sh",
+      "name": "杭州银行",
+      "symbol": "600926"
+    },
+    {
+      "exchange": "sz",
+      "name": "新 大 陆",
+      "symbol": "000997"
+    },
+    {
+      "exchange": "sz",
+      "name": "华工科技",
+      "symbol": "000988"
+    },
+    {
+      "exchange": "sh",
+      "name": "中信重工",
+      "symbol": "601608"
+    },
+    {
+      "exchange": "sz",
+      "name": "广联达",
+      "symbol": "002410"
+    },
+    {
+      "exchange": "sz",
+      "name": "紫光股份",
+      "symbol": "000938"
+    },
+    {
+      "exchange": "sz",
+      "name": "中大力德",
+      "symbol": "002896"
+    },
+    {
+      "exchange": "sz",
+      "name": "广电运通",
+      "symbol": "002152"
+    },
+    {
+      "exchange": "sz",
+      "name": "光迅科技",
+      "symbol": "002281"
+    },
+    {
+      "exchange": "sz",
+      "name": "奥普光电",
+      "symbol": "002338"
+    },
+    {
+      "exchange": "sz",
+      "name": "启明星辰",
+      "symbol": "002439"
+    },
+    {
+      "exchange": "sz",
+      "name": "拓邦股份",
+      "symbol": "002139"
+    },
+    {
+      "exchange": "sh",
+      "name": "科沃斯",
+      "symbol": "603486"
+    },
+    {
+      "exchange": "sz",
+      "name": "鹏鼎控股",
+      "symbol": "002938"
+    },
+    {
+      "exchange": "sz",
+      "name": "千方科技",
+      "symbol": "002373"
+    },
+    {
+      "exchange": "sz",
+      "name": "英维克",
+      "symbol": "002837"
+    },
+    {
+      "exchange": "sh",
+      "name": "柯力传感",
+      "symbol": "603662"
+    },
+    {
+      "exchange": "sh",
+      "name": "中科软",
+      "symbol": "603927"
+    },
+    {
+      "exchange": "sh",
+      "name": "长飞光纤",
+      "symbol": "601869"
+    },
+    {
+      "exchange": "sz",
+      "name": "科力尔",
+      "symbol": "002892"
+    },
+    {
+      "exchange": "sh",
+      "name": "金证股份",
+      "symbol": "600446"
+    },
+    {
+      "exchange": "sh",
+      "name": "景旺电子",
+      "symbol": "603228"
+    },
+    {
+      "exchange": "sh",
+      "name": "国茂股份",
+      "symbol": "603915"
+    },
+    {
+      "exchange": "sz",
+      "name": "深桑达Ａ",
+      "symbol": "000032"
+    },
+    {
+      "exchange": "sh",
+      "name": "信捷电气",
+      "symbol": "603416"
+    },
+    {
+      "exchange": "sz",
+      "name": "太极股份",
+      "symbol": "002368"
+    },
+    {
+      "exchange": "sz",
+      "name": "中国长城",
+      "symbol": "000066"
+    },
+    {
+      "exchange": "sh",
+      "name": "弘讯科技",
+      "symbol": "603015"
+    },
+    {
+      "exchange": "sh",
+      "name": "税友股份",
+      "symbol": "603171"
+    },
+    {
+      "exchange": "sh",
+      "name": "烽火通信",
+      "symbol": "600498"
+    },
+    {
+      "exchange": "sh",
+      "name": "克来机电",
+      "symbol": "603960"
+    },
+    {
+      "exchange": "sz",
+      "name": "神州数码",
+      "symbol": "000034"
+    },
+    {
+      "exchange": "sz",
+      "name": "沃尔核材",
+      "symbol": "002130"
+    },
+    {
+      "exchange": "sz",
+      "name": "科华数据",
+      "symbol": "002335"
+    },
+    {
+      "exchange": "sz",
+      "name": "科士达",
+      "symbol": "002518"
+    }
+  ],
+  "roles": {
+    "603893": "growth",
+    "603986": "growth",
+    "002371": "growth",
+    "002472": "growth",
+    "600036": "defensive",
+    "600519": "defensive",
+    "002230": "growth",
+    "601138": "growth",
+    "002600": "growth",
+    "601166": "defensive",
+    "601318": "defensive",
+    "600570": "growth",
+    "603019": "growth",
+    "600584": "growth",
+    "603119": "growth",
+    "601398": "defensive",
+    "002517": "growth",
+    "601728": "growth",
+    "603501": "growth",
+    "002747": "growth",
+    "601288": "defensive",
+    "601899": "defensive",
+    "002558": "growth",
+    "600941": "growth",
+    "002156": "growth",
+    "601328": "defensive",
+    "000333": "defensive",
+    "601360": "growth",
+    "000063": "growth",
+    "603728": "growth",
+    "600919": "defensive",
+    "600900": "defensive",
+    "002920": "growth",
+    "600522": "growth",
+    "001309": "growth",
+    "002050": "growth",
+    "600000": "defensive",
+    "603259": "defensive",
+    "002261": "growth",
+    "002463": "growth",
+    "002049": "growth",
+    "601689": "growth",
+    "002142": "defensive",
+    "600588": "growth",
+    "600183": "growth",
+    "600703": "growth",
+    "002979": "growth",
+    "000001": "defensive",
+    "002624": "growth",
+    "600050": "growth",
+    "600460": "growth",
+    "003021": "growth",
+    "601169": "defensive",
+    "002475": "defensive",
+    "002065": "growth",
+    "000977": "growth",
+    "000967": "growth",
+    "600926": "defensive",
+    "000997": "growth",
+    "000988": "growth",
+    "601608": "growth",
+    "002410": "growth",
+    "000938": "growth",
+    "002896": "growth",
+    "002152": "growth",
+    "002281": "growth",
+    "002338": "growth",
+    "002439": "growth",
+    "002139": "growth",
+    "603486": "growth",
+    "002938": "growth",
+    "002373": "growth",
+    "002837": "growth",
+    "603662": "growth",
+    "603927": "growth",
+    "601869": "growth",
+    "002892": "growth",
+    "600446": "growth",
+    "603228": "growth",
+    "603915": "growth",
+    "000032": "growth",
+    "603416": "growth",
+    "002368": "growth",
+    "000066": "growth",
+    "603015": "growth",
+    "603171": "growth",
+    "600498": "growth",
+    "603960": "growth",
+    "000034": "growth",
+    "002130": "growth",
+    "002335": "growth",
+    "002518": "growth"
+  },
+  "profitable_rules": [
+    {
+      "id": "flush_1500-v1",
+      "definition": {
+        "id": "flush_1500",
+        "entry_rule": "intraday_flush_reclaim",
+        "priority": "原排序：日内涨幅升序、可见成交额降序、代码升序"
+      },
+      "status": "historical_positive_requires_forward_validation",
+      "metrics": {
+        "decision_days": 20,
+        "closed_trades": 3,
+        "cash_days": 17,
+        "wins": 3,
+        "net_pnl": 5704.344809999995,
+        "net_return": 0.1140868961999999,
+        "end_equity": 55704.344809999995,
+        "sampled_max_drawdown": 0.004900672800000061,
+        "total_costs": 466.65518999999995,
+        "net_pnl_without_best_trade": 2957.8963499999954,
+        "worst_trade": 1282.50432
+      },
+      "trades": [
+        {
+          "exchange": "sz",
+          "name": "科华数据",
+          "symbol": "002335",
+          "role": "growth",
+          "entry_rule": "intraday_flush_reclaim",
+          "rank_value": -4.283246977547495,
+          "amount": 719613006.8587002,
+          "visible_last": 27.71,
+          "vwap": 27.407919163285182,
+          "daily_as_of": "2026-10-08",
+          "observed_at": "2026-10-09 14:40:00",
+          "atr": 1.1164285714285715,
+          "defensive_environment": false,
+          "entry_date": "2026-10-09",
+          "entry_time": "15:00:00",
+          "entry_price": 27.58,
+          "exit_date": "2026-10-12",
+          "exit_time": "09:40:00",
+          "exit_price": 28.38,
+          "buy_costs": 65.03364,
+          "net_pnl": 1282.50432,
+          "net_return": 0.02580022635901713,
+          "outlay": 49709.03364,
+          "proceeds": 50991.53796,
+          "sell_costs": 92.46204,
+          "shares": 1800
+        },
+        {
+          "exchange": "sh",
+          "name": "中科曙光",
+          "symbol": "603019",
+          "role": "growth",
+          "entry_rule": "intraday_flush_reclaim",
+          "rank_value": -2.998696219035213,
+          "amount": 1773570790.1945002,
+          "visible_last": 66.96,
+          "vwap": 66.91415263274894,
+          "daily_as_of": "2026-10-14",
+          "observed_at": "2026-10-15 14:40:00",
+          "atr": 2.009285714285712,
+          "defensive_environment": true,
+          "entry_date": "2026-10-15",
+          "entry_time": "15:00:00",
+          "entry_price": 66.99,
+          "exit_date": "2026-10-16",
+          "exit_time": "09:40:00",
+          "exit_price": 71.13,
+          "buy_costs": 61.429829999999995,
+          "net_pnl": 2746.4484599999996,
+          "net_return": 0.05849178597085736,
+          "outlay": 46954.42983,
+          "proceeds": 49700.87829,
+          "sell_costs": 90.12171,
+          "shares": 700
+        },
+        {
+          "exchange": "sz",
+          "name": "深桑达Ａ",
+          "symbol": "000032",
+          "role": "growth",
+          "entry_rule": "intraday_flush_reclaim",
+          "rank_value": -7.434402332361523,
+          "amount": 1076721727.9556,
+          "visible_last": 12.7,
+          "vwap": 12.663703205336539,
+          "daily_as_of": "2026-10-19",
+          "observed_at": "2026-10-20 14:40:00",
+          "atr": 0.5621428571428568,
+          "defensive_environment": false,
+          "entry_date": "2026-10-20",
+          "entry_time": "15:00:00",
+          "entry_price": 12.68,
+          "exit_date": "2026-10-21",
+          "exit_time": "09:40:00",
+          "exit_price": 13.15,
+          "buy_costs": 64.78211999999999,
+          "net_pnl": 1675.3920299999954,
+          "net_return": 0.03383483252081709,
+          "outlay": 49516.78212,
+          "proceeds": 51192.17415,
+          "sell_costs": 92.82585,
+          "shares": 3900
+        }
+      ]
+    },
+    {
+      "id": "tech_priority_1500-v1",
+      "definition": {
+        "id": "tech_priority_1500",
+        "entry_rule": "trend_then_flush",
+        "priority": "先科技上升背景内回落修复，再科技急跌修复；两者皆空时才考虑满足防御环境的防御候选，先trend后flush"
+      },
+      "status": "historical_positive_requires_forward_validation",
+      "metrics": {
+        "decision_days": 20,
+        "closed_trades": 11,
+        "cash_days": 9,
+        "wins": 4,
+        "net_pnl": 2436.1986600000164,
+        "net_return": 0.04872397320000044,
+        "end_equity": 52436.19866000002,
+        "sampled_max_drawdown": 0.025219320657788757,
+        "total_costs": 1665.80134,
+        "net_pnl_without_best_trade": -310.2497999999832,
+        "worst_trade": -572.9933999999994
+      },
+      "trades": [
+        {
+          "exchange": "sz",
+          "name": "科华数据",
+          "symbol": "002335",
+          "role": "growth",
+          "entry_rule": "intraday_flush_reclaim",
+          "rank_value": -4.283246977547495,
+          "amount": 719613006.8587002,
+          "visible_last": 27.71,
+          "vwap": 27.407919163285182,
+          "daily_as_of": "2026-10-08",
+          "observed_at": "2026-10-09 14:40:00",
+          "atr": 1.1164285714285715,
+          "defensive_environment": false,
+          "entry_date": "2026-10-09",
+          "entry_time": "15:00:00",
+          "entry_price": 27.58,
+          "exit_date": "2026-10-12",
+          "exit_time": "09:40:00",
+          "exit_price": 28.38,
+          "buy_costs": 65.03364,
+          "net_pnl": 1282.50432,
+          "net_return": 0.02580022635901713,
+          "outlay": 49709.03364,
+          "proceeds": 50991.53796,
+          "sell_costs": 92.46204,
+          "shares": 1800
+        },
+        {
+          "exchange": "sz",
+          "name": "新 大 陆",
+          "symbol": "000997",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.0017953321364454489,
+          "amount": 144741278.482,
+          "visible_last": 19.53,
+          "vwap": 19.426794953695005,
+          "daily_as_of": "2026-10-09",
+          "observed_at": "2026-10-12 14:40:00",
+          "atr": 0.5099999999999998,
+          "defensive_environment": true,
+          "entry_date": "2026-10-12",
+          "entry_time": "15:00:00",
+          "entry_price": 19.47,
+          "exit_date": "2026-10-13",
+          "exit_time": "09:40:00",
+          "exit_price": 19.4,
+          "buy_costs": 63.764250000000004,
+          "net_pnl": -326.54925000000367,
+          "net_return": -0.0066999903470060795,
+          "outlay": 48738.76425,
+          "proceeds": 48412.215,
+          "sell_costs": 87.785,
+          "shares": 2500
+        },
+        {
+          "exchange": "sh",
+          "name": "用友网络",
+          "symbol": "600588",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.02506666666666635,
+          "amount": 321047276.3546,
+          "visible_last": 9.61,
+          "vwap": 9.58426953095014,
+          "daily_as_of": "2026-10-13",
+          "observed_at": "2026-10-14 14:40:00",
+          "atr": 0.2549999999999999,
+          "defensive_environment": true,
+          "entry_date": "2026-10-14",
+          "entry_time": "15:00:00",
+          "entry_price": 9.58,
+          "exit_date": "2026-10-15",
+          "exit_time": "09:40:00",
+          "exit_price": 9.61,
+          "buy_costs": 65.25896,
+          "net_pnl": 0.291720000001078,
+          "net_return": 5.848288637588794e-06,
+          "outlay": 49881.25896,
+          "proceeds": 49881.55068,
+          "sell_costs": 90.44932,
+          "shares": 5200
+        },
+        {
+          "exchange": "sh",
+          "name": "中科曙光",
+          "symbol": "603019",
+          "role": "growth",
+          "entry_rule": "intraday_flush_reclaim",
+          "rank_value": -2.998696219035213,
+          "amount": 1773570790.1945002,
+          "visible_last": 66.96,
+          "vwap": 66.91415263274894,
+          "daily_as_of": "2026-10-14",
+          "observed_at": "2026-10-15 14:40:00",
+          "atr": 2.009285714285712,
+          "defensive_environment": true,
+          "entry_date": "2026-10-15",
+          "entry_time": "15:00:00",
+          "entry_price": 66.99,
+          "exit_date": "2026-10-16",
+          "exit_time": "09:40:00",
+          "exit_price": 71.13,
+          "buy_costs": 61.429829999999995,
+          "net_pnl": 2746.4484599999996,
+          "net_return": 0.05849178597085736,
+          "outlay": 46954.42983,
+          "proceeds": 49700.87829,
+          "sell_costs": 90.12171,
+          "shares": 700
+        },
+        {
+          "exchange": "sh",
+          "name": "中国电信",
+          "symbol": "601728",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.04676370393310614,
+          "amount": 812019711.5743002,
+          "visible_last": 6.76,
+          "vwap": 6.749995989787571,
+          "daily_as_of": "2026-10-15",
+          "observed_at": "2026-10-16 14:40:00",
+          "atr": 0.11214285714285703,
+          "defensive_environment": true,
+          "entry_date": "2026-10-16",
+          "entry_time": "15:00:00",
+          "entry_price": 6.85,
+          "exit_date": "2026-10-19",
+          "exit_time": "09:40:00",
+          "exit_price": 6.84,
+          "buy_costs": 64.6092,
+          "net_pnl": -225.74807999999757,
+          "net_return": -0.004571223376209188,
+          "outlay": 49384.6092,
+          "proceeds": 49158.86112,
+          "sell_costs": 89.13888,
+          "shares": 7200
+        },
+        {
+          "exchange": "sh",
+          "name": "恒生电子",
+          "symbol": "600570",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.013289882376902984,
+          "amount": 304010592.0852,
+          "visible_last": 19.9,
+          "vwap": 19.880646517365594,
+          "daily_as_of": "2026-10-19",
+          "observed_at": "2026-10-20 14:40:00",
+          "atr": 0.41214285714285737,
+          "defensive_environment": false,
+          "entry_date": "2026-10-20",
+          "entry_time": "15:00:00",
+          "entry_price": 19.96,
+          "exit_date": "2026-10-21",
+          "exit_time": "09:40:00",
+          "exit_price": 20.01,
+          "buy_costs": 65.369,
+          "net_pnl": -30.914249999994354,
+          "net_return": -0.0006187135333673988,
+          "outlay": 49965.369,
+          "proceeds": 49934.454750000004,
+          "sell_costs": 90.54525000000001,
+          "shares": 2500
+        },
+        {
+          "exchange": "sh",
+          "name": "交通银行",
+          "symbol": "601328",
+          "role": "defensive",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.024620741109176558,
+          "amount": 1733118658.8340003,
+          "visible_last": 8.24,
+          "vwap": 8.209016459220518,
+          "daily_as_of": "2026-10-21",
+          "observed_at": "2026-10-22 14:40:00",
+          "atr": 0.1414285714285716,
+          "defensive_environment": true,
+          "entry_date": "2026-10-22",
+          "entry_time": "15:00:00",
+          "entry_price": 8.21,
+          "exit_date": "2026-10-23",
+          "exit_time": "09:40:00",
+          "exit_price": 8.19,
+          "buy_costs": 64.5306,
+          "net_pnl": -273.474000000002,
+          "net_return": -0.005544381196807668,
+          "outlay": 49324.530600000006,
+          "proceeds": 49051.0566,
+          "sell_costs": 88.94340000000001,
+          "shares": 6000
+        },
+        {
+          "exchange": "sz",
+          "name": "东华软件",
+          "symbol": "002065",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.020408163265305923,
+          "amount": 193775835.6791,
+          "visible_last": 6.6,
+          "vwap": 6.584801812137121,
+          "daily_as_of": "2026-10-23",
+          "observed_at": "2026-10-26 14:40:00",
+          "atr": 0.1414285714285714,
+          "defensive_environment": true,
+          "entry_date": "2026-10-26",
+          "entry_time": "15:00:00",
+          "entry_price": 6.61,
+          "exit_date": "2026-10-27",
+          "exit_time": "09:40:00",
+          "exit_price": 6.63,
+          "buy_costs": 64.94325,
+          "net_pnl": -4.945499999994354,
+          "net_return": -9.962743057723156e-05,
+          "outlay": 49639.94325,
+          "proceeds": 49634.99775,
+          "sell_costs": 90.00225,
+          "shares": 7500
+        },
+        {
+          "exchange": "sh",
+          "name": "中国移动",
+          "symbol": "600941",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.00739795409679167,
+          "amount": 771284463.5563998,
+          "visible_last": 101.04,
+          "vwap": 100.90945461434879,
+          "daily_as_of": "2026-10-26",
+          "observed_at": "2026-10-27 14:40:00",
+          "atr": 2.0350000000000006,
+          "defensive_environment": true,
+          "entry_date": "2026-10-27",
+          "entry_time": "15:00:00",
+          "entry_price": 100.7,
+          "exit_date": "2026-10-28",
+          "exit_time": "09:40:00",
+          "exit_price": 101.27,
+          "buy_costs": 52.7668,
+          "net_pnl": 101.9137200000041,
+          "net_return": 0.0025268219387319935,
+          "outlay": 40332.7668,
+          "proceeds": 40434.68052,
+          "sell_costs": 73.31948,
+          "shares": 400
+        },
+        {
+          "exchange": "sh",
+          "name": "中国电信",
+          "symbol": "601728",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.01996211569284556,
+          "amount": 830071395.6330998,
+          "visible_last": 7.0,
+          "vwap": 6.99903042788602,
+          "daily_as_of": "2026-10-30",
+          "observed_at": "2026-11-02 14:40:00",
+          "atr": 0.182142857142857,
+          "defensive_environment": false,
+          "entry_date": "2026-11-02",
+          "entry_time": "15:00:00",
+          "entry_price": 7.04,
+          "exit_date": "2026-11-03",
+          "exit_time": "09:40:00",
+          "exit_price": 6.98,
+          "buy_costs": 64.55680000000001,
+          "net_pnl": -572.9933999999994,
+          "net_return": -0.0116120892993814,
+          "outlay": 49344.5568,
+          "proceeds": 48771.5634,
+          "sell_costs": 88.4366,
+          "shares": 7000
+        },
+        {
+          "exchange": "sh",
+          "name": "国茂股份",
+          "symbol": "603915",
+          "role": "growth",
+          "entry_rule": "trend_repair",
+          "rank_value": 0.017874504524717505,
+          "amount": 121874974.0526,
+          "visible_last": 13.61,
+          "vwap": 13.586347771849638,
+          "daily_as_of": "2026-11-02",
+          "observed_at": "2026-11-03 14:40:00",
+          "atr": 0.5985714285714286,
+          "defensive_environment": true,
+          "entry_date": "2026-11-03",
+          "entry_time": "15:00:00",
+          "entry_price": 13.58,
+          "exit_date": "2026-11-04",
+          "exit_time": "09:40:00",
+          "exit_price": 13.55,
+          "buy_costs": 64.04328,
+          "net_pnl": -260.3350799999971,
+          "net_return": -0.005318165750730963,
+          "outlay": 48952.04328,
+          "proceeds": 48691.7082,
+          "sell_costs": 88.29180000000001,
+          "shares": 3600
+        }
+      ]
+    }
+  ],
+  "all_comparators": [
+    {
+      "variant": {
+        "id": "flush_1500",
+        "entry_rule": "intraday_flush_reclaim",
+        "priority": "原排序：日内涨幅升序、可见成交额降序、代码升序"
+      },
+      "net_pnl": 5704.344809999995,
+      "net_return": 0.1140868961999999,
+      "closed_trades": 3
+    },
+    {
+      "variant": {
+        "id": "trend_1500",
+        "entry_rule": "trend_repair",
+        "priority": "原排序：距前日MA10绝对比例升序、可见成交额降序、代码升序"
+      },
+      "net_pnl": -1775.7155999999886,
+      "net_return": -0.03551431199999977,
+      "closed_trades": 10
+    },
+    {
+      "variant": {
+        "id": "tech_priority_1500",
+        "entry_rule": "trend_then_flush",
+        "priority": "先科技上升背景内回落修复，再科技急跌修复；两者皆空时才考虑满足防御环境的防御候选，先trend后flush"
+      },
+      "net_pnl": 2436.1986600000164,
+      "net_return": 0.04872397320000044,
+      "closed_trades": 11
+    }
+  ],
+  "limitations": [
+    "使用当前公布的92股池回看历史，有选池与存活者偏差；不冒充历史成分池",
+    "包含之前研究过的历史日期，为研发复核，不是独立样本外",
+    "20个买入决策日为10月8日至11月4日，另需11月5日09:40完成末笔退出",
+    "新闻、公告与盘口没有完整历史归档，未宣称排除相关风险",
+    "本轮不调整已冻结规则寻找正收益，全部候选包括失败/亏损结果保留",
+    "最佳方案仅3笔；采样最大回撤按5分钟收盘计算，不是逐笔最大回撤。另有持仓K线最低价风险观察",
+    "科技优先组合去掉最佳单笔后净亏310.25元，保留该局限",
+    "两套盈利方案有重叠交易，不能相加作为同一账户收益"
+  ],
+  "verification": {
+    "verified_actual_proxy_trades": 24,
+    "all_20_decisions_preserved": true,
+    "no_overlapping_positions": true,
+    "entry_1500_exit_next_session_0940": true,
+    "no_post_1440_rows_in_decision_inputs": true,
+    "daily_data_precedes_entry_date": true,
+    "fees_and_cash_reconciled": true,
+    "defensive_share_max": 0.1956521739130435,
+    "production_prefix_checks": 5520,
+    "independent_source_all_three_signals_eligible": true,
+    "independent_source_total_net_pnl": 5686.377389999994,
+    "frozen_source_total_net_pnl": 5704.344809999995,
+    "independent_source_difference_note": "科华数据次日09:40另一来源低0.01元；其余买卖价一致。主报告保留冻结来源，不取更有利报价。",
+    "best_strategy_intrabar_risk": [
+      {
+        "symbol": "002335",
+        "entry_date": "2026-10-09",
+        "opening": 27.51,
+        "lowest_held_bar_price": 27.2,
+        "worst_intrabar_price_return": -0.01377810007251623,
+        "hypothetical_liquidation_at_low_net_pnl": -837.6512399999992,
+        "note": "持有区间已知K线最低价风险观察；不是止损成交，也不是完整逐笔净值回撤"
+      },
+      {
+        "symbol": "603019",
+        "entry_date": "2026-10-15",
+        "opening": 69.49,
+        "lowest_held_bar_price": 66.99,
+        "worst_intrabar_price_return": 0.0,
+        "hypothetical_liquidation_at_low_net_pnl": -146.3061600000001,
+        "note": "持有区间已知K线最低价风险观察；不是止损成交，也不是完整逐笔净值回撤"
+      },
+      {
+        "symbol": "000032",
+        "entry_date": "2026-10-20",
+        "opening": 13.95,
+        "lowest_held_bar_price": 12.68,
+        "worst_intrabar_price_return": 0.0,
+        "hypothetical_liquidation_at_low_net_pnl": -154.2902400000021,
+        "note": "持有区间已知K线最低价风险观察；不是止损成交，也不是完整逐笔净值回撤"
+      }
+    ],
+    "protocol_sha256": "66cef510a579e92b6a2364cc2908766554d0cd25fa3a608bd8eacc0cce70e98e",
+    "results_sha256": "3510c4a43e86dc3ea8bd557a8cde4d5821f42ef497c77a87f236bcf51924ae90"
+  },
+  "artifacts": [
+    {
+      "path": ".data/overnight-20d-1500-20261106-v1/protocol.json",
+      "sha256": "66cef510a579e92b6a2364cc2908766554d0cd25fa3a608bd8eacc0cce70e98e"
+    },
+    {
+      "path": ".data/overnight-20d-1500-20261106-v1/prepared.json",
+      "sha256": "125da5901b52d043e67cc6072470bab70235edc4faa30b9b402f580a67804010"
+    },
+    {
+      "path": ".data/overnight-20d-1500-20261106-v1/results.json",
+      "sha256": "3510c4a43e86dc3ea8bd557a8cde4d5821f42ef497c77a87f236bcf51924ae90"
+    },
+    {
+      "path": ".data/overnight-20d-1500-20261106-v1/decisions.json",
+      "sha256": "3acf402f6011412b4562f2b2e77eb680fdb2a006e82bbb423f4c9359b499aeb3"
+    },
+    {
+      "path": ".data/overnight-20d-1500-20261106-v1/verification.json",
+      "sha256": "179699fe3fdacbd1063d944262fdec5e6c0fa2f1be6892776ba1447fa7dca950"
+    },
+    {
+      "path": "scripts/overnight_retest.py",
+      "sha256": "4d2047a81ef95a85e0b481b3909eb23a222a99b411e5fc06469026ede2347816"
+    }
+  ]
+}
