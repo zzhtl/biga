@@ -15,4 +15,6 @@ vite.config.ts.timestamp-*
 .claude*
 test-results/
 playwright-report/
+__pycache__/
+*.pyc
 /.data/
