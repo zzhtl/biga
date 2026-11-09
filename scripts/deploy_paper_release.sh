@@ -21,7 +21,7 @@ paths = subprocess.check_output(['git','ls-files','-co','--exclude-standard','-z
 sources = {}
 for name in paths:
     path = project/name
-    if name and path.is_file() and (name.startswith(('src/','static/','src-tauri/src/','src-tauri/icons/','src-tauri/migrations/','scripts/','deploy/')) or name in ['src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/tauri.conf.json','package.json','README.md']):
+    if name and path.is_file() and (name.startswith(('src/','static/','src-tauri/src/','src-tauri/icons/','src-tauri/migrations/','scripts/','deploy/','resources/strategies/','.agents/skills/')) or name in ['src-tauri/Cargo.toml','src-tauri/Cargo.lock','src-tauri/tauri.conf.json','package.json','README.md']):
         sources[name] = hashlib.sha256(path.read_bytes()).hexdigest()
 manifest = {'built_from':'working tree','deployed_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'git_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=project).decode().strip(),

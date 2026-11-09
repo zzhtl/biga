@@ -1,0 +1,11 @@
+[Desktop Entry]
+Exec=/usr/bin/env "TMPDIR=/home/qingteng/rust-workspace/biga/.data/paper-live/tmp" /usr/bin/biga
+Path=/home/qingteng/rust-workspace/biga
+TryExec=/usr/bin/biga
+Icon=/home/qingteng/rust-workspace/biga/src-tauri/icons/biga.svg
+Categories=
+Comment=BigA 股票分析工作台
+StartupWMClass=biga
+Name=BigA
+Terminal=false
+Type=Application
