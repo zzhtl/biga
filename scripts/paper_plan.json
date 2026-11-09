@@ -1,0 +1,38 @@
+{
+  "version": "paper-mainboard-0945-v1",
+  "strategy_version": "overnight-rebound-v6-profit-evidence-mainboard",
+  "timezone": "Asia/Shanghai",
+  "paper_only": true,
+  "capital": 50000,
+  "allocation": 50000,
+  "prepare_time": "14:15",
+  "decision_deadline": "14:57",
+  "buy_time": "15:00",
+  "sell_time": "09:45",
+  "sell_deadline": "10:00",
+  "buy_dates": [
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-04",
+    "2026-11-05",
+    "2026-11-06",
+    "2026-11-09",
+    "2026-11-10",
+    "2026-11-11",
+    "2026-11-12",
+    "2026-11-13"
+  ],
+  "final_exit_date": "2026-11-16",
+  "commission_rate": 0.0003,
+  "commission_min": 5,
+  "stamp_sell_rate": 0.0005,
+  "transfer_rate": 1e-05,
+  "slippage_cost_rate": 0.001,
+  "monthly_drawdown_limit": 0.1,
+  "model": "gpt-6-astra",
+  "notes": "10个交易日的前向模拟，最多每日一只沪深主板股，允许有依据的空仓。15:00收盘价为提前决策的成交代理，不保证实盘排队成交。价格采用目标时刻的结构化行情，另由AI联网核验，保留两类来源；不可核实时不编造成交。最后一笔在11月16日早盘退出。",
+  "calendar_sources": [
+    "https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml",
+    "https://www.szse.cn/disclosure/notice/t20251222_618087.html"
+  ]
+}
