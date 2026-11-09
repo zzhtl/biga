@@ -3,6 +3,7 @@
     import { listen } from '@tauri-apps/api/event';
     import { BrainCircuit, Play, Square, RefreshCw, Settings, History } from 'lucide-svelte';
     import AiChart from './ai_chart.svelte';
+    import VolumePriceRules from './volume_price_rules.svelte';
     import { listAiConnections, startAiPrediction, cancelAiPrediction, getAiPrediction, listAiPredictions } from '../services/ai';
     import { errorMessage, invokeCommand } from '../services/core';
     import { getStockInfos } from '../services/stock';
@@ -181,6 +182,7 @@
             <div class="metrics"><div><span>数据截止</span><strong>{report.snapshot.as_of}</strong></div><div><span>基准收盘价</span><strong>¥ {fmt(report.snapshot.bars.at(-1)?.close)}</strong></div><div><span>期末基准情景</span><strong>¥ {fmt(report.assessment.forecast.at(-1)?.expected)}</strong></div><div><span>期末情景范围</span><strong>{fmt(report.assessment.forecast.at(-1)?.lower)} — {fmt(report.assessment.forecast.at(-1)?.upper)}</strong></div></div>
             {#if report.snapshot.warnings.length}<div class="warnings">{#each report.snapshot.warnings as warning}<p>{warning}</p>{/each}</div>{/if}
             <AiChart {report} />
+            <VolumePriceRules evidence={report.snapshot.technical.volume_price_setups} />
         </section>
         <div class="report-grid">
             <section class="panel"><h2>关键分析依据</h2>{#each report.assessment.factors as factor}<div class="factor"><p>{reportText(factor.text)}</p><div class="tags">{#each factor.sources as source}<span>{sourceLabels[source] ?? source}</span>{/each}</div></div>{/each}</section>

@@ -7,6 +7,8 @@
     import type { ScreeningReport } from '../types/screening';
     import type { NavTarget, StockInfo } from '../types';
     import { discipline } from '../stores/discipline.svelte';
+    import VolumePrice from './volume_price.svelte';
+    import VolumePriceRules from './volume_price_rules.svelte';
 
     let { onNavigate }: { onNavigate: (target: NavTarget) => void } = $props();
     let connections = $state<AiConnectionConfig[]>([]);
@@ -29,6 +31,7 @@
     let clockAge = $derived(clockNow - Date.parse(discipline.board?.overnight_clock?.checked_at ?? ''));
     let clockFresh = $derived(Number.isFinite(clockAge) && clockAge >= -5000 && clockAge <= 45000);
     let rankedPicks = $derived(report?.ranking ?? report?.selection.picks ?? []);
+    let referenceOnly = $derived(report?.discipline?.reference_only === true);
     let tokens = $derived(custom.trim().split(/[\s,，;；]+/).filter(Boolean));
     let invalid = $derived(tokens.filter(t => !canonicalAiSymbol(t)));
     let symbols = $derived(poolSource === 'custom' ? [...new Set(tokens.map(canonicalAiSymbol).filter(Boolean))] : pool.map(s => s.symbol));
@@ -125,37 +128,37 @@
 
 <div class="screening-page">
     <header class="page-header">
-        <div><h1><ScanSearch size={25} aria-hidden="true" />AI 选股 · 尾买早卖</h1><p>寻找超跌后的止跌机会，以扣费后盈利为目标；没有合适标的就空仓。</p></div>
+        <div><h1><ScanSearch size={25} aria-hidden="true" />AI 选股 · 尾买早卖</h1><p>聚焦人工智能、算力、半导体芯片与机器人，筛选沪深主板隔夜机会。</p></div>
         <span class="horizon">100 只候选 → 20 只复核 → 评分排序 → 最多选 1 只</span>
     </header>
 
     <section class="panel controls" aria-label="选股设置">
         <div class="fields">
             <label>AI 连接<select bind:value={connectionId} disabled={loading || active}><option value="" disabled>选择已配置的连接</option>{#each connections as c}<option value={c.id}>{c.name}</option>{/each}</select></label>
-            <label>候选池来源<select bind:value={poolSource} onchange={loadPool} disabled={loading || active}><option value="liquid">本地股票 · 按最近成交额取前 100 只</option><option value="watchlist">我的收藏 · 最多 100 只</option><option value="custom">自定义股票代码</option></select></label>
+            <label>候选池来源<select bind:value={poolSource} onchange={loadPool} disabled={loading || active}><option value="liquid">科技为主 · 防御≤20%</option><option value="watchlist">我的收藏 · 候选范围内主板股</option><option value="custom">自定义股票代码</option></select></label>
         </div>
         {#if poolSource === 'custom'}
-            <label class="custom">候选股票代码<textarea rows="4" bind:value={custom} disabled={active || loading} placeholder="输入 10—100 只股票代码，用空格、逗号或换行分隔"></textarea></label>
+            <label class="custom">候选股票代码<textarea rows="4" bind:value={custom} disabled={active || loading} placeholder="输入 10—100 只股票代码；科技为主，银行及非科技大盘股合计最多20%"></textarea></label>
             {#if invalid.length}<p class="warning">无效代码：{invalid.join('、')}</p>{/if}
         {:else}
-            <p class="muted">{poolSource === 'liquid' ? '按本地最近一根日线成交额选池，不代表全市场实时排名；没有行情时按代码补足。' : '按收藏顺序取前 100 只。'} 自动池排除名称标注 ST、退市及非 A 股标的。</p>
+            <p class="muted">{poolSource === 'liquid' ? '按AI应用、算力、芯片、机器人、国证银行、巨潮大盘指数最新公布成分建池，科技为主、防御候选合计不超过实际池20%，去重后最多100只。' : '按收藏顺序保留范围内的主板股票，防御候选合计不超过实际池20%，最多100只。'} 排除创业板、科创板、北交所、ST及退市股。科技指数中的大盘股按科技归类；仅有防御依据时考虑银行或非科技大盘股，也可空仓。</p>
             <details><summary>{poolLoading ? '读取候选池…' : `查看候选池（${pool.length} 只）`}</summary><div class="pool-list">{#each pool as stock}<span>{stock.name} <small>{stock.symbol}</small></span>{/each}</div></details>
         {/if}
         <div class="actions">
             <button class="primary" disabled={!canStart} onclick={() => start()}><Play size={16} aria-hidden="true" />开始 AI 选股</button>
             {#if active}<button onclick={cancel}><Square size={15} aria-hidden="true" />取消选股</button>{/if}
             {#if report}<button disabled={!canStart} onclick={() => start(true)}>重新分析当前池</button>{/if}
-            <span class="muted">{symbols.length} 只 · 尾盘买入 / 次日早盘卖出 · 最多 {symbols.length + 40} 次行情请求、3 轮 AI，优先复用缓存</span>
+            <span class="muted">{symbols.length} 只 · 尾盘买入 / 次日早盘卖出 · 含初筛及最终决策前两次分时核验、最多3轮AI</span>
         </div>
         {#if !loading && !connections.length}<p>先配置 AI 连接，再开始选股。<button onclick={() => onNavigate({ view:'settings' })}><Settings size={15} aria-hidden="true" />配置 AI 连接</button></p>{/if}
-        {#if !poolLoading && symbols.length < 10}<p class="warning">候选不足 10 只，请补充收藏、自定义代码，或到股票列表刷新数据。</p>{/if}
+        {#if !poolLoading && symbols.length < 10}<p class="warning">候选不足 10 只，请核查指数来源，或在成长与防御范围内补充收藏、自定义代码。</p>{/if}
     </section>
 
     {#if error}<div class="message error" role="alert">{error}</div>{/if}
     {#if notice}<p class="message" role="status">{notice}</p>{/if}
     {#if job}<div class="progress" role="status"><strong>{job.stage}</strong><span>行情请求 {job.requests} 次 · 缓存命中 {job.cache_hits} 次</span></div>{/if}
 
-    <p class="boundary">仅沪深主板，每笔约5万元；北京时间 14:50–14:57 确认买入计划，模拟按15:00收盘价记账，下一交易日09:45卖出、10:00硬截止。判断只关注开盘及前15分钟，日线回测用收盘买入、次日开盘卖出代理，尚未验证09:45/10:00分钟成交。不追价、不补仓，不向券商自动下单。</p>
+    <p class="boundary">仅沪深主板，每笔约5万元；北京时间 14:50–14:57 以实时有效报价模拟买入，下一交易日09:30开始退出、09:45前完成。判断只关注开盘及前15分钟，日线回测用收盘买入、次日开盘卖出代理，不等同分钟成交。不追价、不补仓，不向券商自动下单。</p>
     <section class="panel execution-guard" aria-label="固定交易纪律">
         <h2>先守纪律，再看机会</h2>
         <p>每天重新评分排名，只选第一名一只股票，当天尾盘买、下一交易日早盘卖；第一名不满足条件则空仓，不临时改买第二名，不因亏损改为长期持有。</p>
@@ -168,15 +171,17 @@
 
     {#if report}
         <section class="panel report-summary">
-            <div class="report-meta"><span>行情截至 <strong>{report.as_of}</strong></span><span>预测：{report.dates.join(' / ')}</span><span>{report.connection_name} · {new Date(report.generated_at).toLocaleString()}</span></div>
+            <div class="report-meta"><span>日线截至 <strong>{report.as_of}</strong></span><span>预测：{report.dates.join(' / ')}</span><span>{report.connection_name} · {new Date(report.generated_at).toLocaleString()}</span></div>
             <h2>{report.selection.picks.length ? (report.discipline?.daily_pick_limit === 1 ? '今日唯一候选' : `优先观察 ${report.selection.picks.length} 只`) : '空仓 · 等待合适机会'}</h2>
             {#if report.discipline}
                 <p><strong>买入：</strong>{report.dates[0]} {report.discipline.entry_window}；<strong>卖出：</strong>{report.dates[1]} {report.discipline.exit_window}</p>
                 <p class="muted">{report.discipline.position}。{report.discipline.execution}。</p>
-                {#if report.discipline.oversold}<p class="muted">超跌口径：{report.discipline.oversold}。</p>{/if}
+                {#if report.discipline.focus}<p class="muted">研究方向：{report.discipline.focus}</p>{:else}<p class="warning">这是未记录候选范围的旧报告，只供回看，请按当前规则重新分析。</p>{/if}
+                {#if report.discipline.oversold}<p class="muted">{referenceOnly ? '指标参考' : '旧规则口径'}：{report.discipline.oversold}。</p>{/if}
                 {#if report.discipline.prediction_target}<p class="muted">预测目标：{report.discipline.prediction_target}。</p>{/if}
             {:else}<p class="warning">这是旧版三日策略历史报告，不适用于当前尾买早卖纪律，请重新分析。</p>{/if}
             {#if report.discipline && report.discipline.daily_pick_limit !== 1}<p class="warning">这是旧版多股策略记录；当前规则每天最多选一只，请重新分析。</p>{/if}
+            {#if report.discipline && !referenceOnly}<p class="warning">这是采用旧硬门槛的历史报告，只供回看；当前规则由 AI 综合判断，技术与收益统计仅作参考。</p>{/if}
             {#if report.discipline?.daily_pick_limit === 1 && !report.discipline.oversold}<p class="warning">这是旧版超跌条件的记录，请重新分析后使用近120日高点回撤规则。</p>{/if}
             {#if usedQuotaFallback(report.usage)}<p class="warning">OpenAI API 额度耗尽，本次已自动使用 Codex，保持原模型和推理强度。</p>{/if}
             <p>{report.selection.summary}</p>
@@ -193,12 +198,22 @@
             {/if}
         </section>
 
+        {#if report.market_context}
+            <section class="panel" aria-label="完整分时量价与市场环境">
+                <h2>量价与市场环境</h2>
+                <p>{report.market_context.rules}</p>
+                <p>当前主题候选池：昨日 {report.market_context.previous_breadth.advancing}/{report.market_context.previous_breadth.covered} 只上涨；今日截至已观察时点 {report.market_context.current_breadth.advancing}/{report.market_context.current_breadth.covered} 只上涨，{report.market_context.current_breadth.price_up_volume_up} 只开盘以来上涨且同刻量比大于1。此处为当前候选池统计，不是全市场宽度。</p>
+                {#each report.market_context.benchmarks as benchmark}<h3>{benchmark.name}</h3><VolumePrice evidence={benchmark.evidence} />{/each}
+                <div class="table-wrap"><table><thead><tr><th>股票</th><th>昨日完整路径与今日截至决策时点的量价</th></tr></thead><tbody>{#each report.candidates as candidate}{#if candidate.technical.volume_price}<tr><td>{candidate.stock.name} {candidate.stock.symbol}</td><td><VolumePrice evidence={candidate.technical.volume_price} /><VolumePriceRules evidence={candidate.technical.volume_price_setups} /></td></tr>{/if}{/each}</tbody></table></div>
+            </section>
+        {:else}<p class="warning">这份历史报告未保存完整分时和指数量价环境，不能据此声称已充分评估盘中走势。</p>{/if}
+
         {#if rankedPicks.length}
             <section class="panel ranking" aria-label="筛选后评分排行榜">
                 <h2>筛选后评分排行榜</h2>
-                <p class="muted">总分从高到低排列；同分优先风险控制得分更高者，再按代码排序。新报告的收益40分由历史净收益和下行风险计算，AI不能抬高；风险25分、止跌20分、流动性15分由AI评估。尚未证明新排序能提高未来收益，评分不是盈利概率；旧报告保留原口径。</p>
+                <p class="muted">{referenceOnly ? '由 AI 综合评估机会与扣费收益40分、风险25分、趋势与入场时机20分、流动性15分；技术与历史收益均作参考，无自动否决阈值，也不以历史模型覆盖 AI 分数。' : '旧报告按当时的历史收益与止跌规则评分。'} 总分降序，同分优先风险得分更高者，再按代码排序。评分不是盈利概率，尚未验证评分能提高收益。</p>
                 <p>每天只执行第一名的有效计划，其余股票仅供比较；第一名价格超界或纪律未通过时空仓，不自动递补。</p>
-                <div class="table-wrap"><table><thead><tr><th>排名</th><th>股票</th><th>总分 / 100</th><th>收益 / 40</th><th>风险 / 25</th><th>止跌 / 20</th><th>流动性 / 15</th><th>用途</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>排名</th><th>股票</th><th>总分 / 100</th><th>收益 / 40</th><th>风险 / 25</th><th>{referenceOnly ? '趋势与时机' : '止跌'} / 20</th><th>流动性 / 15</th><th>用途</th></tr></thead><tbody>
                     {#each rankedPicks as pick, index (pick.symbol)}
                         <tr><td>{index + 1}</td><td>{report.candidates.find(c => c.stock.symbol === pick.symbol)?.stock.name ?? pick.symbol} {pick.symbol}</td><td>{fmt(pick.score)}</td><td>{fmt(pick.score_breakdown?.profitability.points ?? NaN)}</td><td>{fmt(pick.score_breakdown?.risk.points ?? NaN)}</td><td>{fmt(pick.score_breakdown?.rebound.points ?? NaN)}</td><td>{fmt(pick.score_breakdown?.liquidity.points ?? NaN)}</td><td>{report.discipline?.daily_pick_limit === 1 ? (index === 0 ? '唯一候选 · 仍需检查' : '仅比较 · 不递补') : '历史评分'}</td></tr>
                     {/each}
@@ -209,14 +224,14 @@
 
         {#if report.discipline}
             <section class="panel backtest">
-                <h2>候选股规则回测与空仓依据</h2>
+                <h2>{referenceOnly ? '技术与历史收益参考' : '旧规则回测与当时决策依据'}</h2>
                 <p class="muted">{report.discipline.backtest}。{report.discipline.costs}。{report.discipline.sample}。</p>
-                <p class="muted">候选路径：近120日高点回撤至少45%，或首次九连跌及其后首个止跌日；都须确认止跌，近10条记录触及跌停或不可交易则排除。仍须全窗口至少8笔、近期至少3笔且扣费均值为正，历史无未解决或延迟退出；AI可否决。连跌天数和评分都不是盈利概率。</p>
-                <div class="table-wrap"><table><thead><tr><th>股票</th><th>120日高点</th><th>距高点回撤</th><th>连续下跌</th><th>候选路径</th><th>全窗口交易</th><th>扣费均值</th><th>胜率</th><th>最差单笔</th><th>近期交易</th><th>近期扣费均值</th><th>当前判断</th></tr></thead><tbody>
+                <p class="muted">{referenceOnly ? '回撤45%、九连跌、RSI、形态、历史交易笔数、收益正负及滑点压力均不作为准入门槛。下表保留旧超跌模型统计供比较，由AI结合产业、趋势量价、催化与风险作综合判断；没有旧信号样本不等于没有机会。' : '下表为历史报告当时采用的超跌与收益硬门槛结果，不适用于当前决策。'} 历史胜率不是未来盈利概率。</p>
+                <div class="table-wrap"><table><thead><tr><th>股票</th><th>120日高点</th><th>距高点回撤</th><th>连续下跌</th><th>{referenceOnly ? '参考形态' : '旧候选路径'}</th><th>全窗口交易</th><th>扣费均值</th><th>胜率</th><th>最差单笔</th><th>近期交易</th><th>近期扣费均值</th><th>{referenceOnly ? '参考说明' : '当时判断'}</th></tr></thead><tbody>
                     {#each report.candidates as candidate}
                         {#if candidate.overnight}
                             {@const result = candidate.overnight}
-                            <tr><td>{candidate.stock.name} {candidate.stock.symbol}</td><td>{fmt(result.signal?.high_120d ?? NaN)}</td><td>{percent(result.signal?.drawdown_120d ?? NaN)}</td><td>{result.signal?.decline_streak ?? '—'} 天</td><td>{result.signal?.triggers?.map(t => triggerLabels[t] ?? t).join(' / ') || '未触发'}</td><td>{result.full.trades}</td><td>{percent((result.full.average_net_return ?? NaN) * 100)}</td><td>{percent((result.full.win_rate ?? NaN) * 100)}</td><td>{percent((result.full.worst_net_return ?? NaN) * 100)}</td><td title={`从 ${result.recent_from} 起`}>{result.recent.trades}</td><td>{percent((result.recent.average_net_return ?? NaN) * 100)}</td><td>{result.eligible ? '通过规则，等待 AI 与尾盘复核' : result.reasons.join('；')}
+                            <tr><td>{candidate.stock.name} {candidate.stock.symbol}{#if candidate.technical.focus?.length}<details><summary>行业方向与来源</summary>{#each candidate.technical.focus as source}<p>{source.theme} · <a href={source.url} target="_blank" rel="noopener noreferrer">{source.index_name}</a> · 成分日期 {source.as_of}</p>{/each}</details>{/if}</td><td>{fmt(result.signal?.high_120d ?? NaN)}</td><td>{percent(result.signal?.drawdown_120d ?? NaN)}</td><td>{result.signal?.decline_streak ?? '—'} 天</td><td>{result.signal?.triggers?.map(t => triggerLabels[t] ?? t).join(' / ') || '未触发'}</td><td>{result.full.trades}</td><td>{percent((result.full.average_net_return ?? NaN) * 100)}</td><td>{percent((result.full.win_rate ?? NaN) * 100)}</td><td>{percent((result.full.worst_net_return ?? NaN) * 100)}</td><td title={`从 ${result.recent_from} 起`}>{result.recent.trades}</td><td>{percent((result.recent.average_net_return ?? NaN) * 100)}</td><td>{referenceOnly ? '技术与历史统计仅供参考，由 AI 综合评估；未匹配旧规则不限制推荐。' : (result.eligible ? '当时通过旧规则' : result.reasons.join('；'))}
                                 {#if result.opening}<details class="opening-evidence"><summary>近期早盘证据</summary>
                                     <p>近20次开盘：样本 {result.opening.recent_20.samples}，平均跳空 {percent((result.opening.recent_20.average_gap ?? NaN)*100)}，扣费代理均值 {percent((result.opening.recent_20.mean_net_proxy_return ?? NaN)*100)}，最差跳空 {percent((result.opening.recent_20.worst_gap ?? NaN)*100)}。</p>
                                     <p>近60次开盘：样本 {result.opening.recent_60.samples}，扣费代理均值 {percent((result.opening.recent_60.mean_net_proxy_return ?? NaN)*100)}。无法核实成交：20次窗口 {result.opening.recent_20.unverified_executions} 个，60次窗口 {result.opening.recent_60.unverified_executions} 个。</p>
@@ -225,7 +240,7 @@
                                 {#if result.profit}<details><summary>扣费盈利证据</summary>
                                     <p>保守净收益估计 {percent((result.profit.conservative_net_return ?? NaN) * 100)} · 额外滑点压力后 {percent((result.profit.stressed_net_return ?? NaN) * 100)}</p>
                                     <p>去最佳单笔均值 {percent((result.profit.mean_without_best ?? NaN) * 100)} · 最差10%样本均值 {percent((result.profit.downside_tail_mean ?? NaN) * 100)}</p>
-                                    <p>模型买入上限 ¥{fmt(result.profit.max_entry_price ?? NaN)} · 隔离相邻标签的前推 {result.profit.walk_forward_trades} 笔，净均值 {percent((result.profit.walk_forward_net_mean ?? NaN) * 100)}</p>
+                                    <p>{referenceOnly ? '历史模型参考买价（非上限）' : '旧模型买入上限'} ¥{fmt(result.profit.max_entry_price ?? NaN)} · 隔离相邻标签的前推 {result.profit.walk_forward_trades} 笔，净均值 {percent((result.profit.walk_forward_net_mean ?? NaN) * 100)}</p>
                                     <p class="muted">{result.profit.limitation}</p>
                                 </details>{/if}
                             </td></tr>
@@ -243,11 +258,12 @@
                     <div class="pick-title"><div class="stock-title"><span class="rank">{index + 1}</span><div><h2>{fact?.stock.name ?? pick.symbol}</h2><span class="muted">{pick.symbol} · 参考收盘 ¥{fmt(fact?.close ?? NaN)}</span></div></div><div class="score"><strong>{fmt(pick.score)}</strong><span>{pick.score_breakdown ? '综合评分 / 100' : '旧版 AI 评分 / 100'}</span></div></div>
                     <p class="thesis">{pick.thesis}</p>
                     <p><strong>为什么优先：</strong>{pick.comparison}</p>
+                    <VolumePriceRules evidence={data?.technical.volume_price_setups ?? fact?.technical.volume_price_setups} />
                     {#if pick.score_breakdown}
                         <details class="score-details"><summary>查看评分明细</summary><ul>
                             <li>扣费收益证据 {fmt(pick.score_breakdown.profitability.points)} / 40：{pick.score_breakdown.profitability.reason}</li>
                             <li>风险控制 {fmt(pick.score_breakdown.risk.points)} / 25：{pick.score_breakdown.risk.reason}</li>
-                            <li>超跌止跌质量 {fmt(pick.score_breakdown.rebound.points)} / 20：{pick.score_breakdown.rebound.reason}</li>
+                            <li>{referenceOnly ? '趋势与入场时机' : '超跌止跌质量'} {fmt(pick.score_breakdown.rebound.points)} / 20：{pick.score_breakdown.rebound.reason}</li>
                             <li>流动性 {fmt(pick.score_breakdown.liquidity.points)} / 15：{pick.score_breakdown.liquidity.reason}</li>
                         </ul></details>
                     {/if}

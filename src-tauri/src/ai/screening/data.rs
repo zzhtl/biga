@@ -18,7 +18,7 @@ pub fn normalize_request(request: &mut ScreeningRequest) -> Result<(), String> {
     Ok(())
 }
 
-fn eligible_stock(stock: &StockInfo) -> bool {
+pub(super) fn eligible_stock(stock: &StockInfo) -> bool {
     let name = stock.name.to_uppercase();
     // 只接收已知 A 股板块代码，避免股票清单中的基金、指数和 B 股混入。
     let a_share = match stock.exchange.to_ascii_lowercase().as_str() {
@@ -31,13 +31,12 @@ fn eligible_stock(stock: &StockInfo) -> bool {
 
 pub async fn stock_pool(pool: &DbPool, source: &str) -> Result<Vec<StockInfo>, String> {
     if !["liquid", "watchlist"].contains(&source) { return Err("未知股票池来源".into()); }
-    let sql = if source == "watchlist" {
-        "SELECT s.symbol,s.name,s.exchange FROM stock_info s JOIN watchlist w ON s.symbol=w.symbol ORDER BY w.sort_order,s.symbol"
-    } else {
-        "SELECT s.symbol,s.name,s.exchange FROM stock_info s LEFT JOIN historical_data h ON h.symbol=s.symbol AND h.date=(SELECT MAX(date) FROM historical_data WHERE symbol=s.symbol) ORDER BY COALESCE(h.amount,0) DESC,s.symbol"
-    };
-    let stocks: Vec<StockInfo> = sqlx::query_as(sql).fetch_all(pool).await.map_err(|e| e.to_string())?;
-    Ok(stocks.into_iter().filter(eligible_stock).take(100).collect())
+    let universe = super::focus::universe(pool, Utc::now()).await?;
+    if source == "liquid" { return Ok(universe.stocks); }
+    let stocks: Vec<StockInfo> = sqlx::query_as("SELECT s.symbol,s.name,s.exchange FROM stock_info s JOIN watchlist w ON s.symbol=w.symbol ORDER BY w.sort_order,s.symbol")
+        .fetch_all(pool).await.map_err(|e| e.to_string())?;
+    let stocks = stocks.into_iter().filter(|s| eligible_stock(s) && universe.sources.contains_key(&s.symbol)).collect();
+    Ok(super::focus::limit_defensive_pool(stocks, &universe.sources))
 }
 
 pub fn completed_session(now: DateTime<Utc>) -> NaiveDate {
@@ -82,16 +81,17 @@ pub fn analyze_candidate(stock: StockInfo, bars: Vec<HistoricalData>, receipt: D
     if bars.len() < 120 { warnings.push("有效日线不足 120 根，趋势分析能力受限".into()); }
     let change = |days: usize| (last.close / bars[bars.len() - 1 - days].close - 1.0) * 100.0;
     let indicators = &analysis.tech_indicators;
+    let setups = serde_json::to_value(crate::ai::volume_price_rules::analyze(&bars, last.date)?).map_err(|e| e.to_string())?;
     let hash = format!("{:x}", Sha256::digest(serde_json::to_vec(&bars).map_err(|e| e.to_string())?));
     let overnight = super::overnight::assess(&bars);
     let candidate = Candidate {
         stock:stock.clone(), as_of:last.date.to_string(), close:last.close,
         change_3d:change(3), change_5d:change(5), change_20d:change(20),
         average_amount_20d:bars[bars.len()-20..].iter().map(|b| b.amount).sum::<f64>() / 20.0,
-        technical:json!({"rsi":indicators.rsi,"macd_histogram":indicators.macd_histogram,"atr":indicators.atr,"volume_ratio":indicators.volume_ratio,"trend":analysis.trend_analysis.overall_trend,"factor_score":analysis.multi_factor_score.total_score,"support_resistance":analysis.support_resistance}),
+        technical:json!({"rsi":indicators.rsi,"macd_histogram":indicators.macd_histogram,"atr":indicators.atr,"volume_ratio":indicators.volume_ratio,"trend":analysis.trend_analysis.overall_trend,"factor_score":analysis.multi_factor_score.total_score,"support_resistance":analysis.support_resistance,"volume_price_setups":setups}),
         warnings:warnings.clone(), data_hash:hash.clone(), overnight:Some(overnight.clone()),
     };
-    let technical = json!({"indicators":analysis.tech_indicators,"trend":analysis.trend_analysis,"support_resistance":analysis.support_resistance,"volume":analysis.volume_signal,"factors":analysis.multi_factor_score,"patterns":analysis.patterns,"market_regime":analysis.regime_analysis,"overnight":overnight});
+    let technical = json!({"indicators":analysis.tech_indicators,"trend":analysis.trend_analysis,"support_resistance":analysis.support_resistance,"volume":crate::ai::volume_price_rules::legacy_volume_context(&analysis.volume_signal),"factors":analysis.multi_factor_score,"patterns":analysis.patterns,"market_regime":analysis.regime_analysis,"overnight":overnight.reference(),"volume_price_setups":setups});
     let snapshot = Snapshot {
         symbol:stock.symbol, as_of:last.date.to_string(), data_hash:hash,
         // 指标使用最多 250 根日线；AI 复核最近 30 根，完整窗口通过 hash 留痕。
