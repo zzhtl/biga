@@ -566,7 +566,7 @@ mod tests {
         let id = format!("synthetic-{date}");
         let picks = if cash { json!([]) } else { json!([{"symbol":"600000","entry":{"low":9.9,"high":10.2}}]) };
         let symbols = ["600000","600009","600016","600028","600030","600036","600048","600050","600104","600519"];
-        let report = json!({"generated_at":generated,"dates":[date],"requested_symbols":symbols,"candidates":symbols.map(|symbol| json!({"stock":{"symbol":symbol}})),"selection":{"picks":picks,"summary":"构造的策略判断"}});
+        let report = json!({"generated_at":generated,"dates":[date],"requested_symbols":symbols,"candidates":symbols.map(|symbol| json!({"stock":{"symbol":symbol}})),"discipline":{"version":screening::overnight::VERSION},"selection":{"picks":picks,"summary":"构造的策略判断"}});
         sqlx::query("INSERT INTO ai_prediction_jobs(id,symbol,connection_id,request_json,status,stage,created_at,report_json) VALUES(?,'@screening','synthetic','{}','completed','synthetic',?,?)")
             .bind(&id).bind(at(date,"14:15").to_rfc3339()).bind(report.to_string()).execute(pool).await.unwrap();
         day_status(&mut state, date)["screening_job_id"] = json!(id);

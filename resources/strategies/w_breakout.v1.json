@@ -1,0 +1,21 @@
+{
+  "id": "w-first-volume-breakout-v1",
+  "effective_from": "2026-11-24",
+  "signal": "首次确认突破颈线，当日14:55价严格高于颈线和可比前收，上一已完成日收盘不高于颈线，截至14:55的成交股数严格高于上一交易日同刻。",
+  "first": "两个右侧确认日结束后，颈线此前尚无日线收盘突破；对同一代码、左底日期、右底日期，已观察过的14:55首破也消耗首次机会。首次突破未放量后不递补。",
+  "pattern": "double_bottom",
+  "max_positions": 1,
+  "swing_selection": "右底取最近两个右侧完整交易日已确认的低点。自近及远寻找与之配对的左底，要求左底是前20日高点至左底这一段的最低点，右底是颈线后至右底这一段的最低点，区间内守住两底最低价。选左底仅看截至右底的结构；之后破位直接失效。",
+  "double_bottom": {
+    "lookback": 60,
+    "pivot_side": 2,
+    "decline_lookback": 20,
+    "min_decline": 0.1,
+    "min_spacing": 5,
+    "max_bottom_difference": 0.03,
+    "tick": 0.01,
+    "macd_fast": 12,
+    "macd_slow": 26,
+    "rsi_period": 14
+  }
+}

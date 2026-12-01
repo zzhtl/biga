@@ -1,0 +1,10 @@
+{
+  "id": "leader-swing-structure-confirmation-v1",
+  "history_sessions": 60,
+  "ma_sessions": 20,
+  "slope_sessions": 5,
+  "pivot_side": 2,
+  "min_pivot_spacing": 5,
+  "max_right_pivot_age": 20,
+  "rule": "前收高于MA20且MA20高于5个交易日前；最近两个左右各2日确认的低点间隔至少5日，右底严格抬高且距前收不超过20日，右底后不破位，前收严格高于两底间的最高价。只读取决策日前完整日线。"
+}

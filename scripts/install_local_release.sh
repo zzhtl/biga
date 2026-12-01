@@ -7,8 +7,7 @@ test "$(dpkg-deb -f "$package_file" Package)" = big-a
 test "$(dpkg-deb -f "$package_file" Architecture)" = "$(dpkg --print-architecture)"
 sudo -n dpkg -i "$package_file"
 
-# 本机菜单入口连接现有数据；桌面与后台共存时只读取定时任务。
-mkdir -p "$project_dir/.data/paper-live/tmp"
+# 本机菜单入口连接现有数据。
 python3 - "$project_dir" <<'PY'
 from pathlib import Path
 import subprocess
@@ -22,7 +21,7 @@ original = entries[0]
 lines = original.read_text().splitlines()
 lines = [line for line in lines if not line.startswith(('Exec=','Path=','TryExec=','Icon='))]
 index = lines.index('[Desktop Entry]') + 1
-lines[index:index] = [f'Exec=/usr/bin/env "TMPDIR={project}/.data/paper-live/tmp" /usr/bin/biga',f'Path={project}','TryExec=/usr/bin/biga',f'Icon={project}/src-tauri/icons/biga.svg']
+lines[index:index] = ['Exec=/usr/bin/biga',f'Path={project}','TryExec=/usr/bin/biga',f'Icon={project}/src-tauri/icons/biga.svg']
 definition = project/'deploy'/original.name
 definition.write_text('\n'.join(lines)+'\n')
 subprocess.run(['desktop-file-validate',str(definition)],check=True)
