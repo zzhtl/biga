@@ -1,5 +1,5 @@
 [Desktop Entry]
-Exec=/usr/bin/env "TMPDIR=/home/qingteng/rust-workspace/biga/.data/paper-live/tmp" /usr/bin/biga
+Exec=/usr/bin/biga
 Path=/home/qingteng/rust-workspace/biga
 TryExec=/usr/bin/biga
 Icon=/home/qingteng/rust-workspace/biga/src-tauri/icons/biga.svg
