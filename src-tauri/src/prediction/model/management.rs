@@ -54,6 +54,7 @@ pub fn save_model_metadata(metadata: &ModelInfo) -> Result<(), String> {
 
 /// 加载模型元数据
 pub fn load_model_metadata(model_id: &str) -> Result<ModelInfo, String> {
+    validate_model_id(model_id)?;
     let path = get_metadata_file_path(model_id);
     let json = fs::read_to_string(&path)
         .map_err(|e| format!("读取元数据失败: {e}"))?;
@@ -109,8 +110,27 @@ pub fn model_matches_identifier(model: &ModelInfo, identifier: &str) -> bool {
     model.id == identifier || model.name == identifier
 }
 
+/// 校验模型 ID 只能是一个普通文件名片段。
+///
+/// 模型 ID 会直接拼进 `~/.biga/models/{id}.json|.safetensors`，前端传来的
+/// `../../x` 这类值不拦的话，删除命令能删掉模型目录之外的同扩展名文件。
+/// 现有 ID 都是 UUID，这里放宽到字母、数字、`-`、`_`，兼容可能存在的旧 ID。
+pub fn validate_model_id(model_id: &str) -> Result<(), String> {
+    let valid = !model_id.is_empty()
+        && model_id.len() <= 128
+        && model_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("无效的模型 ID: {model_id}"))
+    }
+}
+
 /// 删除模型
 pub fn delete_model(model_id: &str) -> Result<(), String> {
+    validate_model_id(model_id)?;
     let model_path = get_model_file_path(model_id);
     let metadata_path = get_metadata_file_path(model_id);
     
@@ -201,5 +221,19 @@ mod tests {
 
         assert_eq!(available.len(), 1);
         assert_eq!(available[0].id, "model-id");
+    }
+}
+
+#[cfg(test)]
+mod model_id_tests {
+    use super::*;
+
+    #[test]
+    fn model_ids_cannot_escape_the_models_directory() {
+        for bad in ["../../etc/passwd", "..", "a/b", "a\\b", "", "x.json", "/abs"] {
+            assert!(validate_model_id(bad).is_err(), "{bad:?} 应被拒绝");
+            assert!(delete_model(bad).is_err(), "{bad:?} 不应进入删除流程");
+        }
+        assert!(validate_model_id(&generate_model_id()).is_ok());
     }
 }

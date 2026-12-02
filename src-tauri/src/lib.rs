@@ -138,6 +138,8 @@ pub fn run() {
                 // 迁移脚本已编进二进制（见 db::connection::MIGRATIONS），不再读盘——
                 // 装机后 migrations/ 不在 CWD 里，原来的读盘写法会静默跳过、一张表都不建。
                 run_migrations(&pool).await.expect("数据库迁移失败");
+                // 预测 / 训练等模块拿不到 Tauri State，登记后它们复用同一个池、同一个库文件
+                db::connection::register_app_pool(pool.clone());
 
                 let ai_state = std::sync::Arc::new(ai::service::AiState::default());
                 let scheduler = scheduler::Scheduler::open_desktop(&pool, &db_path).await.expect("定时任务初始化失败");

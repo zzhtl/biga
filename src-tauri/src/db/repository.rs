@@ -784,7 +784,10 @@ pub async fn save_discipline_account(
 }
 
 /// 现金增量更新。买入为负、卖出为正，由成交流水驱动。
-pub async fn adjust_discipline_cash(pool: &SqlitePool, delta: f64) -> Result<(), AppError> {
+pub async fn adjust_discipline_cash<'e, E>(pool: E, delta: f64) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         "UPDATE discipline_account SET cash = cash + ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1",
     )
@@ -816,7 +819,10 @@ pub async fn list_positions(
     Ok(query.fetch_all(pool).await?)
 }
 
-pub async fn get_position(id: &str, pool: &SqlitePool) -> Result<Option<Position>, AppError> {
+pub async fn get_position<'e, E>(id: &str, pool: E) -> Result<Option<Position>, AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     let sql = format!("SELECT {POSITION_COLUMNS} FROM positions WHERE id = ?");
     Ok(sqlx::query_as::<_, Position>(&sql)
         .bind(id)
@@ -825,7 +831,10 @@ pub async fn get_position(id: &str, pool: &SqlitePool) -> Result<Option<Position
 }
 
 /// 取某股票当前未平仓的那一条（部分唯一索引保证最多一条）
-pub async fn get_open_position(symbol: &str, pool: &SqlitePool) -> Result<Option<Position>, AppError> {
+pub async fn get_open_position<'e, E>(symbol: &str, pool: E) -> Result<Option<Position>, AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     let sql =
         format!("SELECT {POSITION_COLUMNS} FROM positions WHERE symbol = ? AND status = 'open'");
     Ok(sqlx::query_as::<_, Position>(&sql)
@@ -834,7 +843,10 @@ pub async fn get_open_position(symbol: &str, pool: &SqlitePool) -> Result<Option
         .await?)
 }
 
-pub async fn insert_position(pool: &SqlitePool, position: &Position) -> Result<(), AppError> {
+pub async fn insert_position<'e, E>(pool: E, position: &Position) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         r#"
         INSERT INTO positions (
@@ -867,7 +879,10 @@ pub async fn insert_position(pool: &SqlitePool, position: &Position) -> Result<(
     Ok(())
 }
 
-pub async fn update_position(pool: &SqlitePool, position: &Position) -> Result<(), AppError> {
+pub async fn update_position<'e, E>(pool: E, position: &Position) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         r#"
         UPDATE positions SET
@@ -901,7 +916,10 @@ pub async fn update_position(pool: &SqlitePool, position: &Position) -> Result<(
 const TRADE_COLUMNS: &str =
     "id, position_id, symbol, side, price, quantity, trade_date, fee, rule_code, event_id";
 
-pub async fn insert_trade(pool: &SqlitePool, trade: &Trade) -> Result<(), AppError> {
+pub async fn insert_trade<'e, E>(pool: E, trade: &Trade) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         r#"
         INSERT INTO trades (
@@ -947,10 +965,13 @@ const EVENT_COLUMNS: &str = "id, position_id, symbol, event_date, rule_code, sev
 
 /// 幂等落事件：同一持仓 + 同一规则 + 同一天只留一条（靠唯一索引）。
 /// 返回 true 表示这是新事件。
-pub async fn insert_discipline_event(
-    pool: &SqlitePool,
+pub async fn insert_discipline_event<'e, E>(
+    pool: E,
     event: &DisciplineEvent,
-) -> Result<bool, AppError> {
+) -> Result<bool, AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     let result = sqlx::query(
         r#"
         INSERT INTO discipline_events (
@@ -1009,12 +1030,15 @@ pub async fn get_discipline_event(
 }
 
 /// 处置事件。`reason` 的非空校验在命令层做（那里能返回中文的 InvalidInput）。
-pub async fn resolve_discipline_event(
-    pool: &SqlitePool,
+pub async fn resolve_discipline_event<'e, E>(
+    pool: E,
     id: &str,
     resolution: &str,
     reason: &str,
-) -> Result<(), AppError> {
+) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         "UPDATE discipline_events SET resolution = ?, reason = ?, resolved_at = CURRENT_TIMESTAMP \
          WHERE id = ?",

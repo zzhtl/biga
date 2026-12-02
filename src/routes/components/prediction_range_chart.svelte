@@ -23,7 +23,13 @@
         };
     });
 
-    $: if (chart) updateChart();
+    // 旧版 `$:` 只跟踪语句里直接出现的变量，不会跟踪 updateChart 内部读到的 props；
+    // 不把 predictions / lastRealData 写在这里，重新预测后图表会停在上一次的结果。
+    $: if (chart) {
+        void predictions;
+        void lastRealData;
+        updateChart();
+    }
 
     function updateChart() {
         if (!chart || !predictions.length) return;
@@ -134,7 +140,7 @@
     }
 </script>
 
-<div class="range-chart" bind:this={chartContainer} aria-label="预测校准区间图"></div>
+<div class="range-chart" bind:this={chartContainer} role="img" aria-label="预测校准区间图"></div>
 
 <style>
     .range-chart {

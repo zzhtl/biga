@@ -512,6 +512,30 @@ pub async fn check_buy_discipline(
 // 建仓 / 成交
 // =============================================================================
 
+/// 开一个已持有写锁的事务。
+///
+/// SQLite 的 `BEGIN` 默认是 DEFERRED：先读后写的事务里，两次并发提交（比如连点两下
+/// 「记录成交」）会各自读到同一份持仓再各写一遍，后写的覆盖先写的。sqlx 0.8.3 不能
+/// 自定义 BEGIN 语句，所以开事务后立即做一次不改数据的写，把写锁拿到手——效果等同
+/// `BEGIN IMMEDIATE`：另一笔写会等这笔提交后再读到最新状态。
+async fn begin_write(pool: &SqlitePool) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, AppError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE discipline_account SET id = id WHERE id = 1")
+        .execute(&mut *tx)
+        .await?;
+    Ok(tx)
+}
+
+fn validate_trade_numbers(price: f64, fee: f64) -> Result<(), AppError> {
+    if !price.is_finite() || price <= 0.0 {
+        return Err(AppError::InvalidInput("成交价必须大于 0".to_string()));
+    }
+    if !fee.is_finite() || fee < 0.0 {
+        return Err(AppError::InvalidInput("手续费不能为负数".to_string()));
+    }
+    Ok(())
+}
+
 fn validate_reason(reason: Option<&str>, context: &str) -> Result<String, AppError> {
     let reason = reason.unwrap_or("").trim();
     if reason.chars().count() < MIN_REASON_CHARS {
@@ -538,6 +562,10 @@ pub(crate) async fn open_position_inner(
     let symbol = canonical_stock_symbol(symbol);
     if quantity <= 0 {
         return Err(AppError::InvalidInput("买入股数必须大于 0".to_string()));
+    }
+    validate_trade_numbers(price, fee)?;
+    if !stop_price.is_finite() || !target_price.is_finite() {
+        return Err(AppError::InvalidInput("止损价与目标价必须是有效数字".to_string()));
     }
     let trade_date_parsed = parse_date(trade_date, "成交日")?;
     if repository::get_open_position(&symbol, pool).await?.is_some() {
@@ -620,10 +648,18 @@ pub(crate) async fn open_position_inner(
         basis_suspect: 0,
         note: None,
     };
-    repository::insert_position(pool, &position).await?;
+    // 持仓、流水、现金、越权留痕必须一起落库：中途任何一步失败都整体回滚，
+    // 否则现金与流水对不上。事务内不再碰 pool（测试库只有 1 个连接）。
+    let mut tx = begin_write(pool).await?;
+    if repository::get_open_position(&symbol, &mut *tx).await?.is_some() {
+        return Err(AppError::InvalidInput(
+            "该股已有未平仓持仓，请用「记录成交」加仓，而不是新建一笔".to_string(),
+        ));
+    }
+    repository::insert_position(&mut *tx, &position).await?;
 
     repository::insert_trade(
-        pool,
+        &mut *tx,
         &Trade {
             id: Uuid::new_v4().to_string(),
             position_id: position_id.clone(),
@@ -638,13 +674,13 @@ pub(crate) async fn open_position_inner(
         },
     )
     .await?;
-    repository::adjust_discipline_cash(pool, -(price * quantity as f64 + fee)).await?;
+    repository::adjust_discipline_cash(&mut *tx, -(price * quantity as f64 + fee)).await?;
 
     // 越权留痕：每条被无视的准入规则各记一条，理由存档
     if let Some(reason) = violation_reason {
         for hit in blocked {
             repository::insert_discipline_event(
-                pool,
+                &mut *tx,
                 &DisciplineEvent {
                     id: Uuid::new_v4().to_string(),
                     position_id: Some(position_id.clone()),
@@ -665,6 +701,7 @@ pub(crate) async fn open_position_inner(
             .await?;
         }
     }
+    tx.commit().await?;
 
     Ok(position)
 }
@@ -716,67 +753,79 @@ pub(crate) async fn record_trade_inner(
     event_id: Option<&str>,
     pool: &SqlitePool,
 ) -> Result<Position, AppError> {
-    let mut position = repository::get_position(position_id, pool)
+    if quantity <= 0 {
+        return Err(AppError::InvalidInput("成交股数必须大于 0".to_string()));
+    }
+    validate_trade_numbers(price, fee)?;
+    parse_date(trade_date, "成交日")?;
+    if side != "buy" && side != "sell" {
+        return Err(AppError::InvalidInput(format!(
+            "成交方向只能是 buy 或 sell，收到「{side}」"
+        )));
+    }
+
+    // 先在事务外读一次持仓，只为拿到不会变的 symbol / open_date 去算加仓止损所需的
+    // 行情事实；持仓的可变字段一律以事务内重读的为准。
+    let snapshot = repository::get_position(position_id, pool)
+        .await?
+        .ok_or_else(|| AppError::InvalidInput("找不到该持仓".to_string()))?;
+    if snapshot.status != "open" {
+        return Err(AppError::InvalidInput("该持仓已平仓，无法再记录成交".to_string()));
+    }
+    let buy_context = if side == "buy" {
+        let rules = load_rules(pool).await?;
+        let facts = build_facts_for(
+            &snapshot.symbol,
+            Some(parse_date(&snapshot.open_date, "建仓日")?),
+            &rules,
+            pool,
+        )
+        .await?;
+        Some((rules, facts))
+    } else {
+        None
+    };
+
+    // 读持仓 → 改 → 写持仓 / 流水 / 现金 / 事件，整段在持有写锁的事务里完成：
+    // 连点两次时第二笔会等第一笔提交后读到最新股数，而不是覆盖它。
+    let mut tx = begin_write(pool).await?;
+    let mut position = repository::get_position(position_id, &mut *tx)
         .await?
         .ok_or_else(|| AppError::InvalidInput("找不到该持仓".to_string()))?;
     if position.status != "open" {
         return Err(AppError::InvalidInput("该持仓已平仓，无法再记录成交".to_string()));
     }
-    if quantity <= 0 {
-        return Err(AppError::InvalidInput("成交股数必须大于 0".to_string()));
-    }
-    if !price.is_finite() || price <= 0.0 {
-        return Err(AppError::InvalidInput("成交价必须大于 0".to_string()));
-    }
-    parse_date(trade_date, "成交日")?;
 
-    let cash_delta = match side {
-        "buy" => {
-            let new_quantity = position.quantity + quantity;
-            position.cost_price = (position.cost_price * position.quantity as f64
-                + price * quantity as f64
-                + fee)
-                / new_quantity as f64;
-            position.quantity = new_quantity;
-            position.initial_quantity += quantity;
-            -(price * quantity as f64 + fee)
-        }
-        "sell" => {
-            if quantity > position.quantity {
-                return Err(AppError::InvalidInput(format!(
-                    "卖出 {quantity} 股超过持仓 {} 股",
-                    position.quantity
-                )));
-            }
-            position.realized_pnl +=
-                (price - position.cost_price) * quantity as f64 - fee;
-            position.quantity -= quantity;
-            if matches!(rule_code, Some("EXIT_SCALE_OUT_1") | Some("EXIT_SCALE_OUT_2")) {
-                position.scale_out_done += 1;
-            }
-            if position.quantity == 0 {
-                position.status = "closed".to_string();
-                position.close_date = Some(trade_date.trim().to_string());
-            }
-            price * quantity as f64 - fee
-        }
-        other => {
+    let cash_delta = if side == "buy" {
+        let new_quantity = position.quantity + quantity;
+        position.cost_price = (position.cost_price * position.quantity as f64
+            + price * quantity as f64
+            + fee)
+            / new_quantity as f64;
+        position.quantity = new_quantity;
+        position.initial_quantity += quantity;
+        -(price * quantity as f64 + fee)
+    } else {
+        if quantity > position.quantity {
             return Err(AppError::InvalidInput(format!(
-                "成交方向只能是 buy 或 sell，收到「{other}」"
-            )))
+                "卖出 {quantity} 股超过持仓 {} 股",
+                position.quantity
+            )));
         }
+        position.realized_pnl += (price - position.cost_price) * quantity as f64 - fee;
+        position.quantity -= quantity;
+        if matches!(rule_code, Some("EXIT_SCALE_OUT_1") | Some("EXIT_SCALE_OUT_2")) {
+            position.scale_out_done += 1;
+        }
+        if position.quantity == 0 {
+            position.status = "closed".to_string();
+            position.close_date = Some(trade_date.trim().to_string());
+        }
+        price * quantity as f64 - fee
     };
 
     // 加仓后重算止损：棘轮保证补跌摊薄不会把止损带下去
-    if side == "buy" && position.status == "open" {
-        let rules = load_rules(pool).await?;
-        let facts = build_facts_for(
-            &position.symbol,
-            Some(parse_date(&position.open_date, "建仓日")?),
-            &rules,
-            pool,
-        )
-        .await?;
+    if let Some((rules, facts)) = &buy_context {
         let computed = compute_stop(
             &StopInput {
                 cost_price: position.cost_price,
@@ -787,15 +836,15 @@ pub(crate) async fn record_trade_inner(
                 nearest_support: facts.as_ref().and_then(|f| f.nearest_support),
                 highest_price: facts.as_ref().and_then(|f| f.holding_high),
             },
-            &rules,
+            rules,
         );
         position.stop_price = computed.stop_price;
         position.stop_basis = computed.basis.as_str().to_string();
     }
 
-    repository::update_position(pool, &position).await?;
+    repository::update_position(&mut *tx, &position).await?;
     repository::insert_trade(
-        pool,
+        &mut *tx,
         &Trade {
             id: Uuid::new_v4().to_string(),
             position_id: position_id.to_string(),
@@ -810,12 +859,13 @@ pub(crate) async fn record_trade_inner(
         },
     )
     .await?;
-    repository::adjust_discipline_cash(pool, cash_delta).await?;
+    repository::adjust_discipline_cash(&mut *tx, cash_delta).await?;
 
     // 这笔成交在执行某条裁决 → 把事件标记为已执行
     if let Some(event_id) = event_id {
-        repository::resolve_discipline_event(pool, event_id, "complied", "").await?;
+        repository::resolve_discipline_event(&mut *tx, event_id, "complied", "").await?;
     }
+    tx.commit().await?;
 
     Ok(position)
 }
@@ -1187,6 +1237,30 @@ mod tests {
             stop_before,
             after.stop_price
         );
+    }
+
+    #[tokio::test]
+    async fn invalid_prices_and_fees_never_reach_the_ledger() {
+        let pool = pool_with_data(&flat(120, 10.0)).await;
+        for (price, fee) in [(f64::NAN, 0.0), (0.0, 0.0), (10.0, -1.0), (10.0, f64::INFINITY)] {
+            assert!(
+                open_position_inner("600519", price, 100, 9.5, 11.5, "2026-03-05", fee, None, &pool)
+                    .await
+                    .is_err(),
+                "price={price} fee={fee} 应被拒绝"
+            );
+        }
+        assert!(repository::list_positions(None, &pool).await.unwrap().is_empty());
+        assert!(repository::list_trades(None, &pool).await.unwrap().is_empty());
+
+        let position = open_compliant(&pool).await;
+        assert!(record_trade_inner(
+            &position.id, "sell", 12.0, 100, "2026-03-20", -5.0, None, None, &pool,
+        )
+        .await
+        .is_err());
+        let account = repository::get_discipline_account(&pool).await.unwrap();
+        assert!((account.cash - (200_000.0 - 10_000.0)).abs() < 1e-6, "被拒的成交不应动现金");
     }
 
     #[tokio::test]

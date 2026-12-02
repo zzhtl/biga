@@ -1,4 +1,4 @@
-use crate::csv::handler::read_csv_to_struct;
+use crate::csv::handler::read_bundled_stock_basic;
 use crate::db::{batch_insert_stock, batch_insert_stock_info};
 use crate::error::AppError;
 use crate::{api::stock, db::models::StockInfo};
@@ -30,8 +30,9 @@ pub async fn refresh_stock_infos(pool: State<'_, SqlitePool>) -> Result<bool, Ap
     // 2. 更新数据库
     batch_insert_stock_info(&pool, api_data).await?;
 
-    // 3. 读取csv文件保存股票详细数据
-    let stocks = read_csv_to_struct("data/stock_basic.csv").unwrap_or_default();
+    // 3. 读取内置的 stock_basic.csv 保存股票详细数据（编进二进制，装机后同样可用）
+    let stocks = read_bundled_stock_basic()
+        .map_err(|e| AppError::InvalidInput(format!("内置股票基础表解析失败: {e}")))?;
     batch_insert_stock(&pool, stocks).await?;
 
     Ok(true)
