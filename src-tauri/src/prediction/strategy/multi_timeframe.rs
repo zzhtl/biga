@@ -78,16 +78,15 @@ fn analyze_single_day(
     let daily_lows = &lows[len.saturating_sub(30)..];
     let daily_trend = analyze_timeframe_trend(daily_data, daily_highs, daily_lows);
     
-    // 周线分析（模拟）
-    let weekly_data = aggregate_to_weekly(prices, 12);
-    let weekly_highs = aggregate_highs_weekly(highs, 12);
-    let weekly_lows = aggregate_lows_weekly(lows, 12);
+    // 周线 / 月线：按 5 / 20 个交易日从最新一根往前切块聚合。
+    // 窗口要留够：MACD 需要 ≥26 根、KDJ 需要 ≥9 根聚合 K 线，原来只取 12 周 / 6 月，
+    // 月线永远不足 9 根恒为「中性」，周线永远不足 26 根 MACD 恒为 0，共振实际只看日线和周线 KDJ。
+    let (weekly_data, weekly_highs, weekly_lows) =
+        aggregate_bars(prices, highs, lows, WEEK_BARS, WEEKLY_PERIODS);
     let weekly_trend = analyze_timeframe_trend(&weekly_data, &weekly_highs, &weekly_lows);
-    
-    // 月线分析（模拟）
-    let monthly_data = aggregate_to_monthly(prices, 6);
-    let monthly_highs = aggregate_highs_monthly(highs, 6);
-    let monthly_lows = aggregate_lows_monthly(lows, 6);
+
+    let (monthly_data, monthly_highs, monthly_lows) =
+        aggregate_bars(prices, highs, lows, MONTH_BARS, MONTHLY_PERIODS);
     let monthly_trend = analyze_timeframe_trend(&monthly_data, &monthly_highs, &monthly_lows);
     
     // 计算共振
@@ -147,108 +146,41 @@ fn analyze_timeframe_trend(prices: &[f64], highs: &[f64], lows: &[f64]) -> Strin
     }
 }
 
-fn aggregate_to_weekly(prices: &[f64], weeks: usize) -> Vec<f64> {
-    let step = 5;
-    let mut result = Vec::new();
-    let len = prices.len();
-    
-    for i in (step..=len.min(weeks * step)).step_by(step) {
-        let idx = len.saturating_sub(i);
-        if idx < len {
-            result.push(prices[idx]);
-        }
-    }
-    
-    result.reverse();
-    result
-}
+/// 一根周线 / 月线包含的交易日数
+const WEEK_BARS: usize = 5;
+const MONTH_BARS: usize = 20;
+/// 聚合时最多回看的周期数：40 周 ≈ 200 个交易日，36 月 ≈ 720 个交易日
+const WEEKLY_PERIODS: usize = 40;
+const MONTHLY_PERIODS: usize = 36;
+/// 计算多周期信号时建议读取的日线根数（够 36 根月线）
+pub const MULTI_TIMEFRAME_HISTORY_BARS: usize = MONTH_BARS * MONTHLY_PERIODS;
 
-fn aggregate_highs_weekly(highs: &[f64], weeks: usize) -> Vec<f64> {
-    let step = 5;
-    let mut result = Vec::new();
-    let len = highs.len();
-    
-    for i in (step..=len.min(weeks * step)).step_by(step) {
-        let start = len.saturating_sub(i);
-        let end = len.saturating_sub(i - step);
-        if start < end && end <= len {
-            let max = highs[start..end].iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
-            result.push(max);
-        }
-    }
-    
-    result.reverse();
-    result
-}
+/// 把日线按 `step` 根一组、从最新一根往前切块，聚合成 (收盘, 最高, 最低) 三条等长序列，
+/// 按时间正序返回。收盘取块内最后一根，最高 / 最低取块内极值；不足一整块的最早残块丢弃。
+fn aggregate_bars(
+    closes: &[f64],
+    highs: &[f64],
+    lows: &[f64],
+    step: usize,
+    periods: usize,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let len = closes.len().min(highs.len()).min(lows.len());
+    let closes = &closes[closes.len() - len..];
+    let highs = &highs[highs.len() - len..];
+    let lows = &lows[lows.len() - len..];
 
-fn aggregate_lows_weekly(lows: &[f64], weeks: usize) -> Vec<f64> {
-    let step = 5;
-    let mut result = Vec::new();
-    let len = lows.len();
-    
-    for i in (step..=len.min(weeks * step)).step_by(step) {
-        let start = len.saturating_sub(i);
-        let end = len.saturating_sub(i - step);
-        if start < end && end <= len {
-            let min = lows[start..end].iter().fold(f64::INFINITY, |a, &b| a.min(b));
-            result.push(min);
-        }
+    let blocks = (len / step).min(periods);
+    let mut agg_closes = Vec::with_capacity(blocks);
+    let mut agg_highs = Vec::with_capacity(blocks);
+    let mut agg_lows = Vec::with_capacity(blocks);
+    for block in (0..blocks).rev() {
+        let end = len - block * step;
+        let start = end - step;
+        agg_closes.push(closes[end - 1]);
+        agg_highs.push(highs[start..end].iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b)));
+        agg_lows.push(lows[start..end].iter().fold(f64::INFINITY, |a, &b| a.min(b)));
     }
-    
-    result.reverse();
-    result
-}
-
-fn aggregate_to_monthly(prices: &[f64], months: usize) -> Vec<f64> {
-    let step = 20;
-    let mut result = Vec::new();
-    let len = prices.len();
-    
-    for i in (step..=len.min(months * step)).step_by(step) {
-        let idx = len.saturating_sub(i);
-        if idx < len {
-            result.push(prices[idx]);
-        }
-    }
-    
-    result.reverse();
-    result
-}
-
-fn aggregate_highs_monthly(highs: &[f64], months: usize) -> Vec<f64> {
-    let step = 20;
-    let mut result = Vec::new();
-    let len = highs.len();
-    
-    for i in (step..=len.min(months * step)).step_by(step) {
-        let start = len.saturating_sub(i);
-        let end = len.saturating_sub(i - step);
-        if start < end && end <= len {
-            let max = highs[start..end].iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b));
-            result.push(max);
-        }
-    }
-    
-    result.reverse();
-    result
-}
-
-fn aggregate_lows_monthly(lows: &[f64], months: usize) -> Vec<f64> {
-    let step = 20;
-    let mut result = Vec::new();
-    let len = lows.len();
-    
-    for i in (step..=len.min(months * step)).step_by(step) {
-        let start = len.saturating_sub(i);
-        let end = len.saturating_sub(i - step);
-        if start < end && end <= len {
-            let min = lows[start..end].iter().fold(f64::INFINITY, |a, &b| a.min(b));
-            result.push(min);
-        }
-    }
-    
-    result.reverse();
-    result
+    (agg_closes, agg_highs, agg_lows)
 }
 
 fn calculate_resonance(daily: &str, weekly: &str, monthly: &str) -> (i32, String) {
@@ -287,3 +219,34 @@ fn calculate_signal_quality(resonance_level: i32, daily_trend: &str) -> f64 {
     (base + boost).min(100.0)
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rising(n: usize) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+        let closes: Vec<f64> = (0..n).map(|i| 10.0 + i as f64 * 0.05).collect();
+        let highs = closes.iter().map(|c| c + 0.1).collect();
+        let lows = closes.iter().map(|c| c - 0.1).collect();
+        (closes, highs, lows)
+    }
+
+    #[test]
+    fn aggregated_bars_close_on_the_last_day_of_each_block() {
+        let closes: Vec<f64> = (1..=12).map(|i| i as f64).collect();
+        let (c, h, l) = aggregate_bars(&closes, &closes, &closes, 5, 10);
+        // 12 根 → 两整块 [3..8) 与 [8..13)，最早的 2 根残块丢弃
+        assert_eq!(c, vec![7.0, 12.0]);
+        assert_eq!(h, vec![7.0, 12.0]);
+        assert_eq!(l, vec![3.0, 8.0]);
+    }
+
+    #[test]
+    fn monthly_and_weekly_trends_are_evaluated_with_enough_history() {
+        let (closes, highs, lows) = rising(MULTI_TIMEFRAME_HISTORY_BARS);
+        let signal = get_latest_signal(&closes, &highs, &lows, "2026-12-01").unwrap();
+        assert_ne!(signal.monthly_trend, "中性", "月线有 36 根时不应恒为中性");
+        assert!(signal.weekly_trend.contains("涨"), "稳步上涨的周线应看涨：{}", signal.weekly_trend);
+        assert_eq!(signal.resonance_direction, "看涨");
+    }
+}

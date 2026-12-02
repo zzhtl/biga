@@ -26,7 +26,7 @@ pub(super) fn generate_key_factors(
     if let Some(strongest) = summary
         .signal_details
         .iter()
-        .max_by(|a, b| a.strength.partial_cmp(&b.strength).unwrap())
+        .max_by(|a, b| a.strength.total_cmp(&b.strength))
     {
         factors.push(format!(
             "主导信号: {} - {}",

@@ -50,7 +50,8 @@ pub fn delete_model(model_id: &str) -> Result<(), String> {
 /// 获取多周期信号
 pub async fn get_multi_timeframe_signals(symbol: String) -> Result<Vec<multi_timeframe::MultiTimeframeSignal>, String> {
     let pool = create_temp_pool().await?;
-    let historical = get_recent_historical_data(&symbol, 200, &pool)
+    // 最近 30 天逐日出信号，每天都要回看足够算月线的历史
+    let historical = get_recent_historical_data(&symbol, multi_timeframe::MULTI_TIMEFRAME_HISTORY_BARS + 30, &pool)
         .await
         .map_err(|e| format!("获取历史数据失败: {e}"))?;
     
@@ -71,7 +72,7 @@ pub async fn get_multi_timeframe_signals(symbol: String) -> Result<Vec<multi_tim
 /// 获取最新多周期信号
 pub async fn get_latest_multi_timeframe_signal(symbol: String) -> Result<Option<multi_timeframe::MultiTimeframeSignal>, String> {
     let pool = create_temp_pool().await?;
-    let historical = get_recent_historical_data(&symbol, 60, &pool)
+    let historical = get_recent_historical_data(&symbol, multi_timeframe::MULTI_TIMEFRAME_HISTORY_BARS, &pool)
         .await
         .map_err(|e| format!("获取历史数据失败: {e}"))?;
     

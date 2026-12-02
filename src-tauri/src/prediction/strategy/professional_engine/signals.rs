@@ -270,7 +270,7 @@ pub(super) fn collect_all_signals(ctx: &PredictionContext) -> SignalSummary {
         .resistance_levels
         .iter()
         .filter(|&&r| r < price)
-        .max_by(|a, b| a.partial_cmp(b).unwrap())
+        .max_by(|a, b| a.total_cmp(b))
         .copied();
     // 价格下方刚被跌破的支撑位（取价格上方最近的支撑）
     let broken_support = ctx
@@ -278,7 +278,7 @@ pub(super) fn collect_all_signals(ctx: &PredictionContext) -> SignalSummary {
         .support_levels
         .iter()
         .filter(|&&s| s > price)
-        .min_by(|a, b| a.partial_cmp(b).unwrap())
+        .min_by(|a, b| a.total_cmp(b))
         .copied();
 
     if let Some(res) = broken_resistance {

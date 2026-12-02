@@ -23,7 +23,7 @@ pub(super) fn assess_risk(ctx: &PredictionContext, expected_change: f64) -> Risk
             .support_levels
             .iter()
             .filter(|&&s| s < ctx.current_price)
-            .max_by(|a, b| a.partial_cmp(b).unwrap())
+            .max_by(|a, b| a.total_cmp(b))
             .copied()
             .unwrap_or(ctx.current_price * 0.95);
         ((ctx.current_price - nearest_support) / ctx.current_price * 100.0).abs()
@@ -37,7 +37,7 @@ pub(super) fn assess_risk(ctx: &PredictionContext, expected_change: f64) -> Risk
             .resistance_levels
             .iter()
             .filter(|&&r| r > ctx.current_price)
-            .min_by(|a, b| a.partial_cmp(b).unwrap())
+            .min_by(|a, b| a.total_cmp(b))
             .copied()
             .unwrap_or(ctx.current_price * 1.05);
         ((nearest_resistance - ctx.current_price) / ctx.current_price * 100.0).abs()

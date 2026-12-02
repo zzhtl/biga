@@ -56,8 +56,9 @@ pub fn calculate_support_resistance(
     all_levels.push(recent_high - fib_range * 0.500);
     all_levels.push(recent_high - fib_range * 0.618);
     
-    // 去重并排序
-    all_levels.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    // 去重并排序。脏数据（NaN 价）算出的价位直接丢弃，不参与排序与分类
+    all_levels.retain(|level| level.is_finite());
+    all_levels.sort_by(|a, b| a.total_cmp(b));
     all_levels.dedup_by(|a, b| (*a - *b).abs() < current_price * 0.01);
     
     // 分类支撑和阻力
@@ -72,8 +73,8 @@ pub fn calculate_support_resistance(
         .collect();
     
     // 按距离排序
-    support_levels.sort_by(|a, b| (current_price - a).partial_cmp(&(current_price - b)).unwrap());
-    resistance_levels.sort_by(|a, b| (a - current_price).partial_cmp(&(b - current_price)).unwrap());
+    support_levels.sort_by(|a, b| (current_price - a).total_cmp(&(current_price - b)));
+    resistance_levels.sort_by(|a, b| (a - current_price).total_cmp(&(b - current_price)));
     
     support_levels.truncate(5);
     resistance_levels.truncate(5);
@@ -130,3 +131,24 @@ pub fn is_breakdown(current_price: f64, support: f64, volume_ratio: f64) -> bool
     current_price < support * 0.99 && volume_ratio > 1.2
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_nan_bar_does_not_panic_and_yields_only_finite_levels() {
+        let mut prices: Vec<f64> = (0..80).map(|i| 10.0 + (i as f64 * 0.3).sin()).collect();
+        let mut highs: Vec<f64> = prices.iter().map(|p| p + 0.2).collect();
+        let lows: Vec<f64> = prices.iter().map(|p| p - 0.2).collect();
+        prices[70] = f64::NAN;
+        highs[75] = f64::NAN;
+
+        let sr = calculate_support_resistance(&prices, &highs, &lows, 10.0);
+        assert!(sr
+            .support_levels
+            .iter()
+            .chain(sr.resistance_levels.iter())
+            .all(|level| level.is_finite()));
+    }
+}

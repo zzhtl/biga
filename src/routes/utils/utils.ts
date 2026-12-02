@@ -1,7 +1,7 @@
-// 添加成交量格式化函数
+// 成交量 / 成交额格式化：1 亿 = 1e8，1 万 = 1e4
 export function formatVolume(volume: number): string {
-  if (volume >= 1_000_000_000)
-    return `${(volume / 1_000_000_000).toFixed(2)}亿`;
+  if (volume >= 100_000_000)
+    return `${(volume / 100_000_000).toFixed(2)}亿`;
   if (volume >= 10_000) return `${(volume / 10_000).toFixed(2)}万`;
   return volume.toString();
 }

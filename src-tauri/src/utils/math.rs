@@ -73,7 +73,7 @@ pub fn smooth_prices(prices: &[f64]) -> Vec<f64> {
     for i in 2..smoothed.len().saturating_sub(2) {
         let window: Vec<f64> = smoothed[i - 2..=i + 2].to_vec();
         let mut sorted = window.clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        sorted.sort_by(|a, b| a.total_cmp(b));
         let median = sorted[2];
         
         // 如果当前值与中位数相差超过20%，用中位数替换

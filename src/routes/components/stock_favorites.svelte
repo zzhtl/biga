@@ -531,6 +531,9 @@
     }
 
     function rowKeydown(e: KeyboardEvent, fn: () => void) {
+        // 只响应行本身获得焦点时的按键：行内按钮上的 Enter / 空格会冒泡到这里，
+        // 若照样 preventDefault，按钮自己的点击会被取消，页面反而跳去历史页。
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             fn();

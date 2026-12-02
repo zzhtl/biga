@@ -222,7 +222,7 @@ fn calculate_sr_adjustment(
     // 检查最近的阻力位
     if let Some(&nearest_resistance) = sr.resistance_levels.iter()
         .filter(|&&r| r > current_price)
-        .min_by(|a, b| a.partial_cmp(b).unwrap())
+        .min_by(|a, b| a.total_cmp(b))
     {
         let distance_pct = (nearest_resistance - current_price) / current_price * 100.0;
         
@@ -235,7 +235,7 @@ fn calculate_sr_adjustment(
     // 检查最近的支撑位
     if let Some(&nearest_support) = sr.support_levels.iter()
         .filter(|&&s| s < current_price)
-        .max_by(|a, b| a.partial_cmp(b).unwrap())
+        .max_by(|a, b| a.total_cmp(b))
     {
         let distance_pct = (current_price - nearest_support) / current_price * 100.0;
         

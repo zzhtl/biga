@@ -247,6 +247,16 @@
     // 使用类型
     let modelList: ModelInfo[] = [];
     let modelListRequestSeq = 0;
+    // 请求序号：换股票或发起新预测时自增，晚到的旧响应据此丢弃，
+    // 避免上一只股票的结果写进当前股票的界面。
+    let predictionRequestSeq = 0;
+    let valuationRequestSeq = 0;
+    let backtestRequestSeq = 0;
+    // 各个忙碌标记由哪次请求持有：结果按共享序号丢弃，但标记只能由持有它的请求复位，
+    // 否则「综合预测进行中又点了模型预测」时，综合预测的转圈会永远停不下来。
+    let comprehensiveOwner = 0;
+    let technicalOwner = 0;
+    let predictingOwner = 0;
     let modelSelectionManuallySelected = false;
     let predictions: Prediction[] = [];
     let modelAccuracy: number | null = null;
@@ -653,6 +663,9 @@
             return;
         }
 
+        const seq = ++predictionRequestSeq;
+        valuationRequestSeq++; // 综合报告自带估值，作废在途的单独估值请求
+        comprehensiveOwner = technicalOwner = seq;
         isComprehensivePredicting = true;
         isTechnicalPredicting = true;
         errorMessage = "";
@@ -668,15 +681,17 @@
                 symbol,
                 days: technicalPredictionDays,
             });
+            if (seq !== predictionRequestSeq) return;
             comprehensiveReport = report;
             valuationContext = report.valuation;
             applyProfessionalResponse(report.prediction);
         } catch (error) {
+            if (seq !== predictionRequestSeq) return;
             errorMessage = `综合预测失败：${readableError(error, "请稍后重试")}`;
             console.error('综合预测错误:', error);
         } finally {
-            isComprehensivePredicting = false;
-            isTechnicalPredicting = false;
+            if (comprehensiveOwner === seq) isComprehensivePredicting = false;
+            if (technicalOwner === seq) isTechnicalPredicting = false;
         }
     }
 
@@ -688,6 +703,8 @@
             return;
         }
 
+        const seq = ++predictionRequestSeq;
+        technicalOwner = seq;
         isTechnicalPredicting = true;
         errorMessage = "";
         predictions = [];
@@ -706,6 +723,7 @@
             };
 
             const result = await invokeCommand<ProfessionalPredictionResponse>('predict_with_technical_only', { request });
+            if (seq !== predictionRequestSeq) return;
 
             const appliedAnalysis = applyProfessionalResponse(result);
 
@@ -722,6 +740,7 @@
                 );
             }
         } catch (error) {
+            if (seq !== predictionRequestSeq) return;
             errorMessage = `纯技术分析预测失败：${readableError(error, "请稍后重试")}`;
             console.error('纯技术分析预测错误:', error);
             await alert(errorMessage);
@@ -730,7 +749,7 @@
             predictionDiagnostics = null;
             lastRealData = null;
         } finally {
-            isTechnicalPredicting = false;
+            if (technicalOwner === seq) isTechnicalPredicting = false;
         }
     }
 
@@ -944,6 +963,8 @@
             return;
         }
         
+        const seq = ++predictionRequestSeq;
+        predictingOwner = seq;
         isPredicting = true;
         errorMessage = "";
         professionalAnalysis = null; // 重置专业分析数据，避免上次技术分析结果残留到摘要卡
@@ -961,6 +982,7 @@
             };
 
             const result = await invokeCommand<Prediction[] | PredictionResult>('predict_with_candle', { request });
+            if (seq !== predictionRequestSeq) return;
             
             // 处理返回结果，提取预测数据和最新真实数据
             if (result) {
@@ -985,13 +1007,14 @@
             }
             
         } catch (error) {
+            if (seq !== predictionRequestSeq) return;
             console.error("预测失败:", error);
             errorMessage = `预测失败：${readableError(error, "请稍后重试")}`;
             predictions = [];
             lastRealData = null;
             predictionDiagnostics = null;
         } finally {
-            isPredicting = false;
+            if (predictingOwner === seq) isPredicting = false;
         }
     }
     
@@ -1008,6 +1031,8 @@
             return;
         }
         
+        const seq = ++predictionRequestSeq;
+        predictingOwner = seq;
         isPredicting = true;
         errorMessage = "";
         professionalAnalysis = null;
@@ -1025,6 +1050,7 @@
             };
 
             const result = await invokeCommand<ProfessionalPredictionResponse>('predict_with_professional_strategy', { request });
+            if (seq !== predictionRequestSeq) return;
             
             if (result) {
                 // 提取预测数据
@@ -1049,6 +1075,7 @@
             }
             
         } catch (error) {
+            if (seq !== predictionRequestSeq) return;
             console.error("专业预测失败:", error);
             errorMessage = `专业预测失败：${readableError(error, "请稍后重试")}`;
             predictions = [];
@@ -1056,21 +1083,45 @@
             professionalAnalysis = null;
             predictionDiagnostics = null;
         } finally {
-            isPredicting = false;
+            if (predictingOwner === seq) isPredicting = false;
         }
     }
     
     // 拉取估值上下文（PE/PB + 最新基本面）。失败不影响预测主流程，仅置空面板。
     async function loadValuationContext(symbol: string) {
+        const seq = ++valuationRequestSeq;
         try {
-            valuationContext = await invokeCommand<ValuationContext>('get_valuation_context', { symbol });
+            const context = await invokeCommand<ValuationContext>('get_valuation_context', { symbol });
+            if (seq === valuationRequestSeq) valuationContext = context;
         } catch (error) {
+            if (seq !== valuationRequestSeq) return;
             console.warn("获取估值上下文失败:", error);
             valuationContext = null;
         }
     }
 
+    // 换股票：作废所有在途请求并清空上一只股票的结果，避免旧报告挂在新代码下面
+    function resetStockResults() {
+        predictionRequestSeq++;
+        valuationRequestSeq++;
+        backtestRequestSeq++;
+        isPredicting = false;
+        isTechnicalPredicting = false;
+        isComprehensivePredicting = false;
+        isBacktesting = false;
+        predictions = [];
+        lastRealData = null;
+        professionalAnalysis = null;
+        predictionDiagnostics = null;
+        showProfessionalAnalysis = false;
+        comprehensiveReport = null;
+        valuationContext = null;
+        backtestReport = null;
+        errorMessage = "";
+    }
+
     async function handleStockCodeChange() {
+        resetStockResults();
         selectedModelName = "";
         modelSelectionManuallySelected = false;
         await loadModelList();
@@ -1264,6 +1315,7 @@
             return;
         }
         
+        const seq = ++backtestRequestSeq;
         isBacktesting = true;
         errorMessage = "";
         
@@ -1278,14 +1330,16 @@
             };
             
             const result = await invokeCommand<BacktestReport>('run_model_backtest', { request: backtestRequest });
+            if (seq !== backtestRequestSeq) return;
             backtestReport = result;
             showBacktestReport = true;
             
         } catch (error) {
+            if (seq !== backtestRequestSeq) return;
             errorMessage = `回测失败：${readableError(error, "请检查回测条件")}`;
             console.error("回测失败:", error);
         } finally {
-            isBacktesting = false;
+            if (seq === backtestRequestSeq) isBacktesting = false;
         }
     }
     

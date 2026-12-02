@@ -3,6 +3,7 @@
 use sqlx::{Pool, Sqlite, sqlite::{SqliteConnectOptions, SqlitePoolOptions}};
 use std::path::{Path, PathBuf};
 use std::fs;
+use std::sync::OnceLock;
 
 /// 数据库连接池类型
 pub type DbPool = Pool<Sqlite>;
@@ -126,16 +127,34 @@ pub async fn create_pool() -> Result<DbPool, sqlx::Error> {
     open_pool(&final_db_path).await
 }
 
-/// 创建临时数据库连接
+/// 桌面应用启动时打开的那个连接池（见 `lib.rs` 的 setup）。
+static APP_POOL: OnceLock<DbPool> = OnceLock::new();
+
+/// 登记应用级连接池，供拿不到 Tauri `State` 的预测 / 训练代码复用。
+///
+/// 只认第一次登记：桌面进程里只会调用一次。
+pub fn register_app_pool(pool: DbPool) {
+    let _ = APP_POOL.set(pool);
+}
+
+/// 取数据库连接池。
+///
+/// 桌面应用里直接复用 setup 打开的那个池：release 构建的库在系统应用数据目录，
+/// 只按 CWD 搜索（[`find_database_path`]）在装机环境里一定找不到，预测、回测、
+/// 综合预测等命令会全部报「找不到数据库文件」；每次调用都新建池也白白浪费连接。
+/// 没有登记过（examples / 集成测试）时才退回按 CWD 搜索。
 pub async fn create_temp_pool() -> Result<DbPool, String> {
+    if let Some(pool) = APP_POOL.get() {
+        return Ok(pool.clone());
+    }
+
     let db_path = find_database_path()
         .ok_or_else(|| "找不到数据库文件".to_string())?;
-    
-    let connection_string = format!("sqlite://{}", db_path.display());
-    
+
+    let options = SqliteConnectOptions::new().filename(&db_path);
     SqlitePoolOptions::new()
         .max_connections(1)
-        .connect(&connection_string)
+        .connect_with(options)
         .await
         .map_err(|e| format!("数据库连接失败: {e}"))
 }
