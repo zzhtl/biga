@@ -85,7 +85,7 @@ test('overnight reports show mandatory exit, costed evidence and explicit cash d
   await expect(page.getByRole('heading', { name: '空仓 · 等待合适机会' })).toBeVisible();
   await expect(page.locator('article.pick')).toHaveCount(0);
   await expect(page.getByRole('region', { name: '筛选后评分排行榜' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '候选股规则回测与空仓依据' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '旧规则回测与当时决策依据' })).toBeVisible();
   await expect(page.locator('.backtest')).toContainText('-0.20%');
   await expect(page.locator('.backtest')).toContainText('近期扣费收益为负');
   await expect(page.locator('.backtest')).toContainText('-50.00%');

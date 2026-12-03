@@ -32,6 +32,10 @@ pub(super) fn eligible_stock(stock: &StockInfo) -> bool {
 pub async fn stock_pool(pool: &DbPool, source: &str) -> Result<Vec<StockInfo>, String> {
     if !["liquid", "watchlist"].contains(&source) { return Err("未知股票池来源".into()); }
     let universe = super::focus::universe(pool, Utc::now()).await?;
+    stock_pool_from(pool, source, universe).await
+}
+
+pub(super) async fn stock_pool_from(pool: &DbPool, source: &str, universe: super::focus::Universe) -> Result<Vec<StockInfo>, String> {
     if source == "liquid" { return Ok(universe.stocks); }
     let stocks: Vec<StockInfo> = sqlx::query_as("SELECT s.symbol,s.name,s.exchange FROM stock_info s JOIN watchlist w ON s.symbol=w.symbol ORDER BY w.sort_order,s.symbol")
         .fetch_all(pool).await.map_err(|e| e.to_string())?;

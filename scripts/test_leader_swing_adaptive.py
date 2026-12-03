@@ -22,7 +22,7 @@ class AdaptiveEntryTest(unittest.TestCase):
         manifest=dict(years={'2018':dict(complete=True,start='2018-01-02',end='2019-01-02',
             accounts={'baseline':dict(file='future.json',sha256='ok')})})
         account=dict(days={'2018-01-02':{},'2019-01-02':{}},stats={})
-        with patch.object(adaptive,'POLICY',{**adaptive.POLICY,'reference_manifest_sha256':'ok'}),patch.object(
+        with patch('pathlib.Path.is_file',return_value=True),patch.object(adaptive,'POLICY',{**adaptive.POLICY,'reference_manifest_sha256':'ok'}),patch.object(
                 adaptive.c,'digest',return_value='ok'),patch.object(adaptive.c,'load',side_effect=[manifest,account]):
             with self.assertRaisesRegex(ValueError,'越界数据'):
                 adaptive.select_year(2019)

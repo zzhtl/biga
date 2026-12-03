@@ -17,4 +17,6 @@ test-results/
 playwright-report/
 __pycache__/
 *.pyc
-/.data/
+/.data/*
+!/.data/baseline-v1/
+/baseline/target/

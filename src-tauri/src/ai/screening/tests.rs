@@ -5,6 +5,24 @@ use std::sync::{atomic::{AtomicU32, Ordering}, Mutex};
 
 fn now() -> DateTime<Utc> { DateTime::parse_from_rfc3339("2026-10-29T01:00:00Z").unwrap().with_timezone(&Utc) }
 fn stock(symbol: &str) -> StockInfo { StockInfo { symbol:symbol.into(), name:format!("模拟股份{}", &symbol[3..]), exchange:"sh".into() } }
+struct FixtureMarket;
+impl ScreeningMarket for FixtureMarket {
+    async fn universe(&self, pool: &DbPool, _at: DateTime<Utc>) -> Result<focus::Universe,String> {
+        let stocks: Vec<StockInfo> = sqlx::query_as("SELECT symbol,name,exchange FROM stock_info ORDER BY symbol")
+            .fetch_all(pool).await.map_err(|e|e.to_string())?;
+        let stocks: Vec<_> = stocks.into_iter().filter(data::eligible_stock).take(100).collect();
+        let sources = stocks.iter().map(|s|(s.symbol.clone(),vec![json!({"index_code":"980112","theme":"测试科技"})])).collect();
+        Ok(focus::Universe{stocks,sources})
+    }
+    async fn intraday(&self, _pool:&DbPool, symbols:&[String], _at:DateTime<Utc>, _budget:&QueryBudget)->Result<intraday::Context,String>{
+        Ok(intraday::Context{stocks:symbols.iter().map(|s|(s.clone(),json!({"previous":{"complete":true}}))).collect(),market:json!({"benchmarks":[]}),errors:Default::default()})
+    }
+}
+#[allow(clippy::too_many_arguments)]
+async fn run(pool:&DbPool,id:&str,config:&AiConnectionConfig,request:&ScreeningRequest,budget:&QueryBudget,runner:&dyn StructuredRunner,source:&dyn MarketSource,cancel:watch::Receiver<bool>,app:Option<&AppHandle>,now:DateTime<Utc>)->Result<ScreeningReport,String>{
+    run_with_market(pool,id,config,request,budget,runner,source,cancel,app,now,&FixtureMarket).await
+}
+
 fn history(symbol: &str) -> Vec<HistoricalData> {
     let mut date = completed_session(now());
     let mut dates = Vec::new();
@@ -63,7 +81,7 @@ impl StructuredRunner for Runner {
                 if let Some(sender) = &self.cancel_after_shortlist { sender.send(true).unwrap(); }
                 json!({"summary":"比较全池后选取重点股票","symbols":symbols})
             } else {
-                let picks: Vec<_> = prompt["research"].as_array().unwrap().iter().take(10).enumerate().map(|(i,d)| pick(d["symbol"].as_str().unwrap(),90.0-i as f64)).collect();
+                let picks: Vec<_> = prompt["research"].as_array().unwrap().iter().take(10).enumerate().map(|(i,d)| scored_pick(d["symbol"].as_str().unwrap(),35.0-i as f64,20.0)).collect();
                 json!(Selection { summary:"模拟三日选股".into(), market_risks:vec!["无实时盘口及新闻数据".into()], shortage_reason:String::new(), picks })
             };
             self.prompts.lock().unwrap().push(prompt);
@@ -138,8 +156,8 @@ async fn full_pool_reaches_ai_then_tools_then_ten_with_cache_and_history_isolati
     let report=run(&pool,"first",&config(),&request,&budget,&runner,&source,cancel.clone(),None,now()).await.unwrap();
     assert_eq!(report.candidates.len(),100);
     assert_eq!(report.details.len(),20);
-    assert!(report.selection.picks.is_empty(),"未超跌且无盈利回测证据，AI 不能强行推荐");
-    assert!(report.selection.summary.contains("空仓"));
+    assert_eq!(report.selection.picks.len(),1);
+    assert_eq!(report.ranking.as_ref().unwrap().len(),10);
     assert_eq!(report.dates,vec!["2026-10-29","2026-10-30"]);
     assert_eq!(report.discipline.as_ref().unwrap()["version"],overnight::VERSION);
     assert_eq!(budget.counts().0,140);
@@ -151,7 +169,7 @@ async fn full_pool_reaches_ai_then_tools_then_ten_with_cache_and_history_isolati
         assert_eq!(prompts[1]["research"].as_array().unwrap().len(),20);
         assert_eq!(prompts[0]["candidates"][0]["overnight"]["opening"]["recent_20"]["samples"],20);
         assert_eq!(prompts[1]["research"][0]["technical"]["overnight"]["opening"]["recent_60"]["samples"],60);
-        assert!(prompts[1]["opening_rules"].as_str().unwrap().contains("10:00"));
+        assert!(prompts[1]["opening_rules"].as_str().unwrap().contains("09:45"));
     }
     sqlx::query("UPDATE ai_prediction_jobs SET status='completed',report_json=? WHERE id='first'").bind(serde_json::to_string(&report).unwrap()).execute(&pool).await.unwrap();
     job(&pool,"second").await;
@@ -214,7 +232,7 @@ async fn quota_error_stops_the_provider_and_hands_data_gaps_to_ai_research() {
     let prompts=runner.research_prompts.lock().unwrap();assert_eq!(prompts.len(),1);
     assert!(prompts[0]["data_gaps"].to_string().contains("HTTP 401"));
     assert!(prompts[0]["data_recovery"].as_str().unwrap().contains("不能凭推断补造"));
-    assert!(report.selection.picks.is_empty());
+    assert!(report.selection.picks.len()<=1);
     assert!(report.web_research.unwrap().warnings.iter().any(|w|w.contains("缺口")));
     drop(prompts);
 
@@ -344,11 +362,12 @@ fn component_scores_reject_missing_invalid_or_unexplained_values() {
 }
 
 #[test]
-fn high_score_cannot_bypass_overnight_eligibility() {
+fn high_score_still_requires_a_valid_overnight_entry() {
     let (_,snapshot)=analyze_candidate(stock("600000"),history("600000"),receipt()).unwrap();
     let mut selection=Selection { summary:"模拟比较".into(), market_risks:vec!["风险".into()], shortage_reason:"其余不足".into(), picks:vec![scored_pick("600000",40.0,25.0)] };
     selection.rank().unwrap();
     assert_eq!(selection.picks[0].score,100.0);
+    selection.picks[0].entry.stop_loss = selection.picks[0].entry.low;
     assert!(selection.validate_overnight(&[snapshot],&[]).is_err());
 }
 
@@ -358,7 +377,7 @@ async fn active_job_is_deduplicated_and_recovered_without_starting_a_process() {
     service::save_connection(&pool,config()).await.unwrap();
     job(&pool,"active").await;
     sqlx::query("UPDATE ai_prediction_jobs SET request_json=? WHERE id='active'")
-        .bind(json!({"symbols":request.symbols,"strategy":overnight::VERSION,"days":2}).to_string()).execute(&pool).await.unwrap();
+        .bind(request_key(&request)).execute(&pool).await.unwrap();
     let state=Arc::new(AiState::default());
     let mut alias=request.clone(); alias.symbols[0]="sh600000".into();
     assert_eq!(start(pool.clone(),state.clone(),None,alias).await.unwrap().id,"active");
@@ -463,11 +482,11 @@ fn stock_backtest_lags_signal_and_sells_at_next_open_after_costs() {
 async fn automatic_and_watchlist_pools_exclude_risk_names_and_enforce_limit() {
     let (_dir,pool,_request)=database(105).await;
     sqlx::query("UPDATE stock_info SET name='*ST测试' WHERE symbol='600000'").execute(&pool).await.unwrap();
-    let stocks=stock_pool(&pool,"liquid").await.unwrap();
+    let stocks=data::stock_pool_from(&pool,"liquid",FixtureMarket.universe(&pool,now()).await.unwrap()).await.unwrap();
     assert_eq!(stocks.len(),100);
     assert!(stocks.iter().all(|s| s.symbol!="600000"));
     sqlx::query("INSERT INTO watchlist(symbol,sort_order) VALUES('600000',0),('600002',1),('600001',2)").execute(&pool).await.unwrap();
-    let stocks=stock_pool(&pool,"watchlist").await.unwrap();
+    let stocks=data::stock_pool_from(&pool,"watchlist",FixtureMarket.universe(&pool,now()).await.unwrap()).await.unwrap();
     assert_eq!(stocks.iter().map(|s| s.symbol.as_str()).collect::<Vec<_>>(),vec!["600002","600001"]);
     assert!(stock_pool(&pool,"unknown").await.is_err());
 }

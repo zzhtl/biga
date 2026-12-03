@@ -214,6 +214,12 @@ def day_order(day, book, selected, feed):
 
 
 def paper(stage):
+    from model_benchmark import entry
+    return entry(stage)
+
+
+def reference_paper(stage):
+    """迁移回归用的冻结 Python 实现。"""
     state = current()
     if 'selection_sha256' not in state:
         raise ValueError('请先完成冻结模型的历史复核')

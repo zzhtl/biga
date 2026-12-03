@@ -3,7 +3,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import baseline_storage as c
-import public_history as tdx
 from baseline_storage import GRID, ZZShare, quotes
 from sector_pool_data import daily, zz_get
 
@@ -62,6 +61,7 @@ def native(code, day, source, folder, morning=False):
 
 
 def bars(pool, days, calendar, folder):
+    import public_history as tdx
     clients = []
     local = threading.local()
     def fetch(row):

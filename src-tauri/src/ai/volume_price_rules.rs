@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 pub const VERSION: &str = "volume-price-setups-v1";
-pub const POLICY: &str = include_str!("../../../resources/strategies/volume_price.md");
+pub const POLICY: &str = include_str!("../../../resources/strategies/overnight_volume_price.md");
 const PIVOT_SIDE: usize = 2;
 const STRUCTURE_WINDOW: usize = 60;
 
