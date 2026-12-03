@@ -1,6 +1,6 @@
 # 正式纸面选股
 
-正式基准与规则见[交易规则](../../../../resources/strategies/volume_price.md)。从仓库根目录运行 `python3 scripts/volume_price_core.py baseline-live` 加以下操作。
+正式基准与规则见[交易规则](../../../../resources/strategies/volume_price.md)。从仓库根目录使用 `cargo run --release --locked --manifest-path baseline/Cargo.toml --` 加以下操作。原 Python CLI 会启动同一 Rust 入口。精简行情和冻结账户位于 `.data/baseline-v1/`，历史和新纸面流水位于 `.data/volume-price-core/data/leader-pool/leader-swing-v1/forward/`。
 
 | 操作 | 输出 |
 | --- | --- |

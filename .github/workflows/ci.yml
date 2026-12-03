@@ -38,7 +38,7 @@ jobs:
             libgtk-3-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            libssl-dev \
+            libssl-dev libdbus-1-dev \
             libsoup-3.0-dev \
             libxdo-dev \
             build-essential curl wget file
@@ -50,6 +50,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Formal strategy replay and migration regressions
+        working-directory: .
+        run: |
+          cargo fmt --manifest-path baseline/Cargo.toml --check
+          cargo clippy --locked --manifest-path baseline/Cargo.toml --all-targets -- -D warnings
+          cargo test --locked --release --manifest-path baseline/Cargo.toml
+          python -m pip install requests
+          python -m unittest discover -s scripts
 
       - name: Build
         run: cargo build --verbose

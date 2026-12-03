@@ -27,11 +27,15 @@ pub async fn list(pool: &DbPool) -> Result<Vec<AiJob>, String> {
         .bind(SYMBOL).fetch_all(pool).await.map_err(|e| e.to_string())
 }
 
+fn request_key(request: &ScreeningRequest) -> String {
+    json!({"symbols":request.symbols,"strategy":overnight::VERSION,"analysis_version":VERSION,"rules_version":super::volume_price_rules::VERSION,"rules_policy_hash":super::volume_price_rules::policy_hash(),"days":2}).to_string()
+}
+
 pub async fn start(pool: DbPool, state: Arc<AiState>, app: Option<AppHandle>, mut request: ScreeningRequest) -> Result<AiJob, String> {
     normalize_request(&mut request)?;
     let config = service::connections(&pool).await?.into_iter().find(|c| c.id == request.connection_id).ok_or("请先选择有效的 AI 连接")?;
     config.validate()?;
-    let request_json = json!({"symbols":request.symbols,"strategy":overnight::VERSION,"analysis_version":VERSION,"rules_version":super::volume_price_rules::VERSION,"rules_policy_hash":super::volume_price_rules::policy_hash(),"days":2}).to_string();
+    let request_json = request_key(&request);
     let mut running = state.running.lock().await;
     let active: Option<(String, String, String)> = sqlx::query_as("SELECT id,connection_id,request_json FROM ai_prediction_jobs WHERE symbol=? AND status IN ('preparing','running') LIMIT 1")
         .bind(SYMBOL).fetch_optional(&pool).await.map_err(|e| e.to_string())?;
@@ -96,20 +100,36 @@ fn research_hash(details: &[Snapshot]) -> String {
     format!("{:x}", Sha256::digest(research_prompt(details).to_string().as_bytes()))
 }
 
+trait ScreeningMarket {
+    async fn universe(&self, pool: &DbPool, at: DateTime<Utc>) -> Result<focus::Universe, String>;
+    async fn intraday(&self, pool: &DbPool, symbols: &[String], at: DateTime<Utc>, budget: &QueryBudget) -> Result<intraday::Context, String>;
+}
+
+struct PublicMarket;
+impl ScreeningMarket for PublicMarket {
+    async fn universe(&self, pool: &DbPool, at: DateTime<Utc>) -> Result<focus::Universe, String> { focus::universe(pool, at).await }
+    async fn intraday(&self, pool: &DbPool, symbols: &[String], at: DateTime<Utc>, budget: &QueryBudget) -> Result<intraday::Context, String> { intraday::collect(pool, symbols, at, budget).await }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn run(pool: &DbPool, id: &str, config: &AiConnectionConfig, request: &ScreeningRequest, budget: &QueryBudget, runner: &dyn StructuredRunner, source: &dyn MarketSource, cancel: watch::Receiver<bool>, app: Option<&AppHandle>, now: DateTime<Utc>) -> Result<ScreeningReport, String> {
+    run_with_market(pool,id,config,request,budget,runner,source,cancel,app,now,&PublicMarket).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_with_market(pool: &DbPool, id: &str, config: &AiConnectionConfig, request: &ScreeningRequest, budget: &QueryBudget, runner: &dyn StructuredRunner, source: &dyn MarketSource, cancel: watch::Receiver<bool>, app: Option<&AppHandle>, now: DateTime<Utc>, market: &impl ScreeningMarket) -> Result<ScreeningReport, String> {
     let as_of = completed_session(now);
     service::notify(pool, app, id, "核验科技成长、银行与大盘股候选池", budget).await?;
     let mut focus_cancel = cancel.clone();
     if *focus_cancel.borrow() { return Err("任务已取消".into()); }
     let focus = tokio::select! {
-        result = focus::universe(pool, now) => result?,
+        result = market.universe(pool, now) => result?,
         _ = focus_cancel.changed() => return Err("任务已取消".into()),
     };
     service::notify(pool, app, id, "读取完整分时：昨日全天、今日截至当前及指数量价", budget).await?;
     let mut intraday_cancel = cancel.clone();
     let mut context = tokio::select! {
-        result = intraday::collect(pool,&request.symbols,Utc::now(),budget) => result?,
+        result = market.intraday(pool,&request.symbols,Utc::now(),budget) => result?,
         _ = intraday_cancel.changed() => return Err("任务已取消".into()),
     };
     let mut candidates = Vec::new();
@@ -240,7 +260,7 @@ pub async fn run(pool: &DbPool, id: &str, config: &AiConnectionConfig, request: 
     let mut refresh_cancel = cancel.clone();
     let retained_symbols: Vec<_> = candidates.iter().map(|candidate| candidate.stock.symbol.clone()).collect();
     context = tokio::select! {
-        result = intraday::collect(pool,&retained_symbols,Utc::now(),budget) => result?,
+        result = market.intraday(pool,&retained_symbols,Utc::now(),budget) => result?,
         _ = refresh_cancel.changed() => return Err("任务已取消".into()),
     };
     for candidate in &mut candidates {

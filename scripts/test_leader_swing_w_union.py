@@ -80,12 +80,12 @@ class UnionTest(unittest.TestCase):
                 paper,'current',return_value=state),patch.object(paper,'day_order') as generate,patch.object(paper.c,'now') as now:
             generate.return_value=dict(date=d,status='awaiting_w_cutoff',order={'side':'pending'})
             now.return_value=dt.datetime.fromisoformat(d+'T09:40:00+08:00')
-            preview=paper.paper('plan')
+            preview=paper.reference_paper('plan')
             self.assertEqual(preview['recorded_days'],0)
             self.assertEqual(preview['today']['order'],{'side':'pending'})
             now.return_value=dt.datetime.fromisoformat(d+'T14:57:00+08:00')
-            self.assertEqual(paper.paper('status')['today']['status'],'missed_cutoff')
-            with self.assertRaisesRegex(ValueError,'计划窗口'):paper.paper('plan')
+            self.assertEqual(paper.reference_paper('status')['today']['status'],'missed_cutoff')
+            with self.assertRaisesRegex(ValueError,'计划窗口'):paper.reference_paper('plan')
             self.assertFalse((Path(folder)/'book.json').exists())
 
     def test_w_only_guidance_uses_shape_and_the_fill(self):

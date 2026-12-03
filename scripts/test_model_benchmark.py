@@ -25,7 +25,7 @@ class BenchmarkTest(unittest.TestCase):
                 benchmark.entry(stage)
 
     def test_current_reports_only_the_promoted_continuous_account(self):
-        state=benchmark.current()
+        state=benchmark.current("2026-12-02")
         self.assertEqual(state['capital_mode'],'continuous')
         self.assertEqual(state['summary']['base']['ending'],101634.34)
         self.assertEqual(state['summary']['base']['closed'],80)

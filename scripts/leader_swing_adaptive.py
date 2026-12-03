@@ -14,16 +14,30 @@ def select_year(year):
     selected,scores,sources='baseline',{},{}
     if year>POLICY['first_reference_year']:
         manifest_path=c.PROJECT/POLICY['reference_manifest']
-        if c.digest(manifest_path)!=POLICY['reference_manifest_sha256']:
-            raise ValueError('年度参考账户登记指纹不符')
-        row=c.load(manifest_path)['years'].get(str(year-1))
+        archive = None
+        if manifest_path.is_file():
+            if c.digest(manifest_path)!=POLICY['reference_manifest_sha256']:
+                raise ValueError('年度参考账户登记指纹不符')
+            manifest = c.load(manifest_path)
+        else:
+            import gzip
+            import json
+            portable = c.load(c.PROJECT/'.data/baseline-v1/manifest.json')
+            manifest = portable['reference_manifest']
+            src = c.PROJECT/f'.data/baseline-v1/expected/{year-1}.json.gz'
+            if str(year-1) in portable['years']:
+                if c.digest(src) != portable['years'][str(year-1)]['expected_sha256']:
+                    raise ValueError('年度参考账本指纹不符')
+                with gzip.open(src,'rt') as f:
+                    archive = json.load(f)
+        row=manifest['years'].get(str(year-1))
         if not row or not row['complete']:
             raise ValueError(f'{year-1}年参考账户尚未覆盖完整年度，不能确定{year}年新入场规则')
         for name in ('baseline','structure'):
             ref=row['accounts'][name];file=c.PROJECT/ref['file']
-            if c.digest(file)!=ref['sha256']:
+            if archive is None and c.digest(file)!=ref['sha256']:
                 raise ValueError(f'{year-1}年{name}参考账户指纹不符')
-            account=c.load(file)
+            account=archive[name] if archive is not None else c.load(file)
             if (min(account['days'])!=row['start'] or max(account['days'])!=row['end']
                     or not row['start'].startswith(str(year-1)) or row['end']>=f'{year}-01-01'):
                 raise ValueError('年度评分包含未结束年度或越界数据')

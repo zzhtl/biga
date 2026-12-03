@@ -463,7 +463,7 @@ def prepare_rules(args):
     original = load(baseline / "plan.json")
     if original["arms"] != ARMS:
         raise ValueError("请指定原始量价/工具配对实验作为基线")
-    policy_file = PROJECT / "resources/strategies/volume_price.md"
+    policy_file = PROJECT / "resources/strategies/overnight_volume_price.md"
     policy = policy_file.read_text()
     plan = {**original, "version": "priority-volume-price-rules-v1-development",
             "frozen_at": dt.datetime.now(dt.timezone.utc).isoformat(),

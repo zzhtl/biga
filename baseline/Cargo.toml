@@ -1,0 +1,21 @@
+[package]
+name = "biga-baseline"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+csv = "1"
+encoding_rs = "0.8"
+flate2 = "1"
+fs2 = "0.4"
+keyring = { version = "3", features = ["apple-native","windows-native","sync-secret-service","crypto-rust"] }
+num-rational = "0.4"
+num-traits = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+tempfile = "3"
+zip = { version = "1.1", default-features = false, features = ["deflate"] }

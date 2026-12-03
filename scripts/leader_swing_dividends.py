@@ -7,7 +7,7 @@ import re
 import requests
 
 from leader_swing_data import DATA, OUT, PROJECT, c
-from corporate_actions import resolve
+from leader_swing_corporate_reference import resolve
 import leader_swing as swing
 from sector_pool_data import cached
 

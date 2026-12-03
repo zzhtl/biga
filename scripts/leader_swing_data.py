@@ -18,7 +18,11 @@ from sector_pool_data import cached
 DATA = CORE / 'data'
 LEADERS = DATA / 'leader-pool'
 OUT = LEADERS / 'leader-swing-v1'
-CAL = sorted(set(c.load(DATA/'calendar.json')['dates']) | set(c.load(DATA/'full-2024/calendar.json')['dates']))
+_manifest = c.load(PROJECT / '.data/baseline-v1/manifest.json')
+if (DATA/'full-2024/calendar.json').is_file():
+    CAL = sorted(set(c.load(DATA/'calendar.json')['dates']) | set(c.load(DATA/'full-2024/calendar.json')['dates']))
+else:
+    CAL = sorted(set(_manifest['calendar']) | set(_manifest['paper_calendar']))
 
 
 def code(symbol):

@@ -104,16 +104,16 @@ class SwingTest(unittest.TestCase):
                 paper,'AuctionVolume') as volume, patch.object(paper.c,'now') as now:
             volume.return_value.return_value=1000
             now.return_value=dt.datetime.fromisoformat(day+'T10:00:00+08:00')
-            original=paper.paper('plan')['today']['exit_plan']
+            original=paper.reference_paper('plan')['today']['exit_plan']
             self.assertEqual((original['entry_price'],original['stop_loss_trigger'],original['take_profit_reference']),(10.,9.40,None))
             self.assertIn('排序第2',original['selection_reason'])
             now.return_value=dt.datetime.fromisoformat(day+'T15:02:00+08:00')
-            result=paper.paper('review')
+            result=paper.reference_paper('review')
             actual=result['position']['exit_plan']
             self.assertEqual((actual['entry_price'],actual['stop_loss_trigger'],actual['take_profit_reference']),(9.50,8.93,None))
             self.assertEqual(actual,result['today']['outcome']['exit_plan'])
             self.assertEqual(original,result['today']['exit_plan'])
-            self.assertEqual(result,paper.paper('status'))
+            self.assertEqual(result,paper.reference_paper('status'))
 
     def test_paper_freeze_once_and_reject_postclose_backfill(self):
         day='2026-11-24'
@@ -122,12 +122,12 @@ class SwingTest(unittest.TestCase):
                 paper,'current',return_value=state), patch.object(paper,'day_order',return_value=dict(
                 date=day,status='recorded',order=dict(side='cash'))) as build, patch.object(paper.c,'now') as now:
             now.return_value=dt.datetime.fromisoformat(day+'T10:00:00+08:00')
-            original=paper.paper('plan')
-            self.assertEqual(original,paper.paper('plan'))
+            original=paper.reference_paper('plan')
+            self.assertEqual(original,paper.reference_paper('plan'))
             self.assertEqual(build.call_count,1)
             now.return_value=dt.datetime.fromisoformat('2026-11-25T15:02:00+08:00')
             with self.assertRaisesRegex(ValueError,'计划窗口'):
-                paper.paper('plan')
+                paper.reference_paper('plan')
             saved=paper.c.load(Path(temp)/'book.json')
             self.assertEqual(list(saved['days']),[day])
             self.assertEqual(saved['days'][day]['status'],'settled')
@@ -139,7 +139,7 @@ class SwingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(paper,'FORWARD',Path(temp)), patch.object(
                 paper,'current',return_value=state), patch.object(paper,'day_order',return_value=record) as order, patch.object(
                 paper.c,'now',return_value=dt.datetime.fromisoformat('2026-11-24T15:30:00+08:00')):
-            view=paper.paper('preview')
+            view=paper.reference_paper('preview')
             self.assertEqual(order.call_args.args[0],d)
             self.assertEqual((view['date'],view['record']['status'],view['executable_quantity']),(d,'preview',0))
             self.assertIn('至少需要 25 只',view['record']['decision_reason'])
@@ -168,19 +168,19 @@ class SwingTest(unittest.TestCase):
                 now.return_value=dt.datetime.fromisoformat(day+'T'+time+':00+08:00')
             at(start,'10:00')
             with patch.object(paper,'day_order',return_value=record):
-                paper.paper('plan')
+                paper.reference_paper('plan')
             at(start,'15:04')
-            bought=paper.paper('review')['position']
+            bought=paper.reference_paper('review')['position']
             self.assertEqual(bought['exit_policy'],paper.ACTIVE_SPEC['exit_policy'])
             self.assertIsNone(bought['exit_plan']['max_holding_sessions'])
             self.assertEqual(bought['exit_plan']['stop_loss_trigger'],9.21)
             at(next_day,'10:00')
-            self.assertEqual(paper.paper('plan')['today']['order']['side'],'hold')
+            self.assertEqual(paper.reference_paper('plan')['today']['order']['side'],'hold')
             at(sell_day,'10:00')
-            sale=paper.paper('plan')['today']['order']
+            sale=paper.reference_paper('plan')['today']['order']
             self.assertEqual((sale['reason'],sale['signal_day']),('take_profit_ma5',next_day))
             at(sell_day,'15:04')
-            reviewed=paper.paper('review')
+            reviewed=paper.reference_paper('review')
             self.assertIsNone(reviewed['position'])
             self.assertGreater(reviewed['realized_net'],0.)
-            self.assertEqual(reviewed,paper.paper('status'))
+            self.assertEqual(reviewed,paper.reference_paper('status'))

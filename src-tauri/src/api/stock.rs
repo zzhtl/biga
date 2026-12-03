@@ -352,7 +352,13 @@ mod tests {
             let server=tokio::spawn(async move {
                 loop {
                     let (mut connection,_)=listener.accept().await.unwrap();
-                    let mut bytes=[0;1024];connection.read(&mut bytes).await.unwrap();
+                    let mut reader=tokio::io::BufReader::new(&mut connection);
+                    let mut line=String::new();
+                    loop {
+                        line.clear();
+                        let count=tokio::io::AsyncBufReadExt::read_line(&mut reader,&mut line).await.unwrap();
+                        if count==0 || line=="\r\n" { break; }
+                    }
                     calls.fetch_add(1,Ordering::SeqCst);
                     let reply=format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     connection.write_all(reply.as_bytes()).await.unwrap();
