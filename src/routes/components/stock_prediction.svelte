@@ -378,6 +378,7 @@
     let technicalHistoryDays = 1500; // 使用多少天历史数据
     let technicalPredictionDays = 5; // 预测未来多少天
     let isTechnicalPredicting = false;
+    $: modelPredictionMode = !showTechnicalOnly && !showBacktestReport && useExistingModel;
 
     function normalizeNumber(value: any, fallback = 0): number {
         // 统一处理后端返回的 number/string/undefined，避免模板渲染阶段直接异常。
@@ -1447,7 +1448,7 @@
                 </button>
             </div>
         </section>
-    {:else if useExistingModel && !showBacktestReport}
+    {:else if modelPredictionMode}
         <div class="model-section">
             <h2>选择预测模型</h2>
             {#if modelList.length === 0}
@@ -1495,6 +1496,7 @@
                 
                 <button
                     on:click={predictStock}
+                    aria-describedby="prediction-risk-notice"
                     class:loading={isPredicting}
                     disabled={isPredicting || modelList.length === 0}
                 >
@@ -1507,6 +1509,7 @@
                 
                 <button
                     on:click={predictWithProfessionalStrategy}
+                    aria-describedby="prediction-risk-notice"
                     class:loading={isPredicting}
                     disabled={isPredicting || modelList.length === 0}
                     class="professional-predict-btn"
@@ -2089,6 +2092,13 @@
         </div>
     {/if}
     
+    {#if modelPredictionMode || predictions.length > 0}
+        <p class="prediction-risk-notice" id="prediction-risk-notice" role="note">
+            <strong>风险提示</strong>
+            历史测试准确率只反映过往样本表现。实际价格可能超出预测区间，据此交易可能亏损。预测结果仅供研究参考。
+        </p>
+    {/if}
+
     {#if predictions && predictions.length > 0}
         <div class="prediction-results">
             <h2>分析结果</h2>
@@ -2995,6 +3005,21 @@
         gap: 0.5rem;
     }
     
+    .prediction-risk-notice {
+        margin: 0.75rem 0;
+        padding: 0.65rem 0.85rem;
+        border-left: 3px solid var(--warning);
+        background: var(--surface-2);
+        color: var(--text-secondary);
+        font-size: 0.85rem;
+        line-height: 1.6;
+    }
+
+    .prediction-risk-notice strong {
+        margin-right: 0.4rem;
+        color: var(--warning);
+    }
+
     .prediction-results {
         margin-top: 2rem;
         width: 100%;
